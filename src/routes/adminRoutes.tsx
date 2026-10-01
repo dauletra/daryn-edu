@@ -20,6 +20,7 @@ const ClassDetailPage = lazy(() => import('@/pages/shared/ClassDetailPage').then
 const StudentsPage = lazy(() => import('@/pages/shared/StudentsPage').then((m) => ({ default: m.StudentsPage })))
 const TestViewPage = lazy(() => import('@/pages/shared/TestViewPage').then((m) => ({ default: m.TestViewPage })))
 const TestEditPage = lazy(() => import('@/pages/Moderator/TestEditPage').then((m) => ({ default: m.TestEditPage })))
+const AiSettingsPage = lazy(() => import('@/pages/Admin/AiSettingsPage').then((m) => ({ default: m.AiSettingsPage })))
 
 const fallback = (
   <div className="flex items-center justify-center h-screen">
@@ -51,5 +52,6 @@ export const adminRoutes: RouteObject = {
     { path: 'report', element: <Suspense fallback={fallback}><ReportHomePage /></Suspense> },
     { path: 'report/bank/:bankId', element: <Suspense fallback={fallback}><BankReportPage /></Suspense> },
     { path: 'report/compare', element: <Suspense fallback={fallback}><CompareReportPage /></Suspense> },
+    { path: 'ai-settings', element: <Suspense fallback={fallback}><AiSettingsPage /></Suspense> },
   ],
 }

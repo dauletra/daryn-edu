@@ -14,7 +14,7 @@ interface GenerateResponse {
 const generateQuestionsFn = httpsCallable<
   { topic: string; level: string; subject: string; count: number; language: string },
   GenerateResponse
->(functions, 'generateQuestions', { timeout: 120000 })
+>(functions, 'generateQuestions', { timeout: 300000 })
 
 export async function generateQuestions(
   topic: string,
@@ -81,7 +81,7 @@ export interface ReportPayload {
 const generateReportFn = httpsCallable<{ data: ReportPayload }, { text: string }>(
   functions,
   'generateReport',
-  { timeout: 180000 }
+  { timeout: 300000 }
 )
 
 export async function generateReport(payload: ReportPayload): Promise<string> {
@@ -127,7 +127,7 @@ export interface CompareReportPayload {
 const generateCompareReportFn = httpsCallable<
   { data: CompareReportPayload },
   { text: string }
->(functions, 'generateCompareReport', { timeout: 180000 })
+>(functions, 'generateCompareReport', { timeout: 300000 })
 
 export async function generateCompareReport(
   payload: CompareReportPayload

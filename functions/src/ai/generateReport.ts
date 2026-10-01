@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, claudeApiKey } from "../firebaseAdmin";
+import { callClaude } from "./claudeClient";
 import { checkRateLimit } from "./rateLimiter";
 
 interface ClassStat {
@@ -86,58 +87,30 @@ function validatePayload(data: unknown): asserts data is ReportPayload {
   }
 }
 
-export const generateReport = onCall(
-  {
-    secrets: [claudeApiKey],
-    timeoutSeconds: 180,
-    memory: "512MiB",
-  },
-  async (request): Promise<GenerateReportResponse> => {
-    if (!request.auth) {
-      throw new HttpsError("unauthenticated", "Авторизация қажет");
-    }
+/** System and user prompts for the parallel / bank report. */
+export function buildReportPrompts(
+  data: ReportPayload,
+  customInstructions: string
+): { system: string; user: string } {
 
-    const uid = request.auth.uid;
+  const scopeLabel =
+    data.scope === "parallel"
+      ? `${data.classLevel}-сыныптар параллелі`
+      : "тест банкі бойынша барлық параллельдер (7–11 сыныптар)";
 
-    const userDoc = await db.collection("users").doc(uid).get();
-    const role = userDoc.data()?.role;
-    if (role !== "admin") {
-      throw new HttpsError(
-        "permission-denied",
-        "Анықтаманы тек әкімші жасай алады"
-      );
-    }
+  const payloadForModel = {
+    scope: data.scope,
+    bankTitle: data.bankTitle,
+    classLevel: data.classLevel,
+    period: data.period,
+    overall: data.overall,
+    byClass: data.byClass,
+    bySubject: data.bySubject,
+    byClassSubject: data.byClassSubject,
+    byStudent: data.byStudent,
+  };
 
-    const { data } = (request.data ?? {}) as GenerateReportRequest;
-    validatePayload(data);
-
-    const customInstructions = (data.customInstructions ?? "")
-      .toString()
-      .slice(0, MAX_INSTRUCTIONS_LENGTH)
-      .trim();
-
-    await checkRateLimit(uid);
-
-    const apiKey = claudeApiKey.value();
-
-    const scopeLabel =
-      data.scope === "parallel"
-        ? `${data.classLevel}-сыныптар параллелі`
-        : "тест банкі бойынша барлық параллельдер (7–11 сыныптар)";
-
-    const payloadForModel = {
-      scope: data.scope,
-      bankTitle: data.bankTitle,
-      classLevel: data.classLevel,
-      period: data.period,
-      overall: data.overall,
-      byClass: data.byClass,
-      bySubject: data.bySubject,
-      byClassSubject: data.byClassSubject,
-      byStudent: data.byStudent,
-    };
-
-    const userPrompt = `# Деректер (JSON)
+  const userPrompt = `# Деректер (JSON)
 
 \`\`\`json
 ${JSON.stringify(payloadForModel, null, 2)}
@@ -160,7 +133,7 @@ ${customInstructions || "(жоқ — стандартты құрылым қол�
 
 Жоғарыдағы деректер мен нұсқаулардың негізінде директор орынбасарының атынан анықтама мәтінін жаз.`;
 
-    const systemPrompt = `Сен — мектеп директорының оқу-тәрбие ісі жөніндегі орынбасарысың. Сенің міндетің — директорға арналған **ресми анықтама мәтінін** жазу. Анықтама тест нәтижелерін **талдау** болады, статистиканы жай қайталау емес.
+  const systemPrompt = `Сен — мектеп директорының оқу-тәрбие ісі жөніндегі орынбасарысың. Сенің міндетің — директорға арналған **ресми анықтама мәтінін** жазу. Анықтама тест нәтижелерін **талдау** болады, статистиканы жай қайталау емес.
 
 # Тіл және стиль
 
@@ -210,35 +183,42 @@ ${customInstructions || "(жоқ — стандартты құрылым қол�
 - Markdown тыйым салынған. Тек тегіс мәтін мен нөмірленген бөлімдер/тізімдер.
 - Тек қазақ тілі.`;
 
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 8192,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userPrompt }],
-      }),
-    });
+  return { system: systemPrompt, user: userPrompt };
+}
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      const msg =
-        errorData?.error?.message ?? `Claude API қатесі: ${response.status}`;
-      console.error("Claude API error:", msg);
-      throw new HttpsError("internal", "Анықтаманы құру кезінде қате кетті");
+export const generateReport = onCall(
+  {
+    secrets: [claudeApiKey],
+    timeoutSeconds: 300,
+    memory: "512MiB",
+  },
+  async (request): Promise<GenerateReportResponse> => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Авторизация қажет");
     }
 
-    const result = await response.json();
-    const text = result?.content?.[0]?.text;
-    if (typeof text !== "string" || !text.trim()) {
-      throw new HttpsError("internal", "Бос жауап алынды");
+    const uid = request.auth.uid;
+
+    const userDoc = await db.collection("users").doc(uid).get();
+    const role = userDoc.data()?.role;
+    if (role !== "admin") {
+      throw new HttpsError(
+        "permission-denied",
+        "Анықтаманы тек әкімші жасай алады"
+      );
     }
 
-    return { text: text.trim() };
+    const { data } = (request.data ?? {}) as GenerateReportRequest;
+    validatePayload(data);
+
+    const customInstructions = (data.customInstructions ?? "")
+      .toString()
+      .slice(0, MAX_INSTRUCTIONS_LENGTH)
+      .trim();
+
+    await checkRateLimit(uid);
+
+    const { system, user } = buildReportPrompts(data, customInstructions);
+    return { text: await callClaude({ system, user }) };
   }
 );

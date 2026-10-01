@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, claudeApiKey } from "../firebaseAdmin";
+import { callClaude } from "./claudeClient";
 import { checkRateLimit } from "./rateLimiter";
 
 interface ParallelStat {
@@ -78,53 +79,26 @@ function validatePayload(data: unknown): asserts data is CompareReportPayload {
   }
 }
 
-export const generateCompareReport = onCall(
-  {
-    secrets: [claudeApiKey],
-    timeoutSeconds: 180,
-    memory: "512MiB",
-  },
-  async (request): Promise<GenerateResponse> => {
-    if (!request.auth) {
-      throw new HttpsError("unauthenticated", "Авторизация қажет");
-    }
+/** System and user prompts for the cross-bank comparison report. */
+export function buildCompareReportPrompts(
+  data: CompareReportPayload,
+  customInstructions: string
+): { system: string; user: string } {
 
-    const uid = request.auth.uid;
-    const userDoc = await db.collection("users").doc(uid).get();
-    const role = userDoc.data()?.role;
-    if (role !== "admin") {
-      throw new HttpsError(
-        "permission-denied",
-        "Анықтаманы тек әкімші жасай алады"
-      );
-    }
+  const payloadForModel = {
+    banks: data.banks,
+    parallels: data.parallels,
+    subjects: data.subjects,
+  };
 
-    const { data } = (request.data ?? {}) as GenerateRequest;
-    validatePayload(data);
+  const banksList = data.banks
+    .map(
+      (b) =>
+        `«${b.name}» (${b.quarter}-тоқсан, ${b.academicYear}–${b.academicYear + 1})`
+    )
+    .join("; ");
 
-    const customInstructions = (data.customInstructions ?? "")
-      .toString()
-      .slice(0, MAX_INSTRUCTIONS_LENGTH)
-      .trim();
-
-    await checkRateLimit(uid);
-
-    const apiKey = claudeApiKey.value();
-
-    const payloadForModel = {
-      banks: data.banks,
-      parallels: data.parallels,
-      subjects: data.subjects,
-    };
-
-    const banksList = data.banks
-      .map(
-        (b) =>
-          `«${b.name}» (${b.quarter}-тоқсан, ${b.academicYear}–${b.academicYear + 1})`
-      )
-      .join("; ");
-
-    const userPrompt = `# Деректер (JSON)
+  const userPrompt = `# Деректер (JSON)
 
 \`\`\`json
 ${JSON.stringify(payloadForModel, null, 2)}
@@ -147,7 +121,7 @@ ${customInstructions || "(жоқ — стандартты құрылым қол�
 
 Жоғарыдағы деректер мен нұсқаулардың негізінде директор орынбасарының атынан салыстырмалы анықтама мәтінін жаз.`;
 
-    const systemPrompt = `Сен — мектеп директорының оқу-тәрбие ісі жөніндегі орынбасарысың. Сенің міндетің — бірнеше тест банкі бойынша **салыстырмалы анықтама мәтінін** жазу. Анықтама статистиканы жай қайталау емес, **динамика мен айырмашылықтарды талдау** болады.
+  const systemPrompt = `Сен — мектеп директорының оқу-тәрбие ісі жөніндегі орынбасарысың. Сенің міндетің — бірнеше тест банкі бойынша **салыстырмалы анықтама мәтінін** жазу. Анықтама статистиканы жай қайталау емес, **динамика мен айырмашылықтарды талдау** болады.
 
 # Тіл және стиль
 
@@ -193,35 +167,41 @@ ${customInstructions || "(жоқ — стандартты құрылым қол�
 - Тек қазақ тілі.
 - Поименді оқушы тізімі **жасама** — бұл деректер жоқ.`;
 
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 8192,
-        system: systemPrompt,
-        messages: [{ role: "user", content: userPrompt }],
-      }),
-    });
+  return { system: systemPrompt, user: userPrompt };
+}
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      const msg =
-        errorData?.error?.message ?? `Claude API қатесі: ${response.status}`;
-      console.error("Claude API error:", msg);
-      throw new HttpsError("internal", "Анықтаманы құру кезінде қате кетті");
+export const generateCompareReport = onCall(
+  {
+    secrets: [claudeApiKey],
+    timeoutSeconds: 300,
+    memory: "512MiB",
+  },
+  async (request): Promise<GenerateResponse> => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Авторизация қажет");
     }
 
-    const result = await response.json();
-    const text = result?.content?.[0]?.text;
-    if (typeof text !== "string" || !text.trim()) {
-      throw new HttpsError("internal", "Бос жауап алынды");
+    const uid = request.auth.uid;
+    const userDoc = await db.collection("users").doc(uid).get();
+    const role = userDoc.data()?.role;
+    if (role !== "admin") {
+      throw new HttpsError(
+        "permission-denied",
+        "Анықтаманы тек әкімші жасай алады"
+      );
     }
 
-    return { text: text.trim() };
+    const { data } = (request.data ?? {}) as GenerateRequest;
+    validatePayload(data);
+
+    const customInstructions = (data.customInstructions ?? "")
+      .toString()
+      .slice(0, MAX_INSTRUCTIONS_LENGTH)
+      .trim();
+
+    await checkRateLimit(uid);
+
+    const { system, user } = buildCompareReportPrompts(data, customInstructions);
+    return { text: await callClaude({ system, user }) };
   }
 );

@@ -10,6 +10,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/admin/results', label: 'Нәтижелер' },
   { to: '/admin/analytics', label: 'Аналитика' },
   { to: '/admin/report', label: 'Анықтама' },
+  { to: '/admin/ai-settings', label: 'AI баптаулары' },
 ]
 
 export function AdminLayout() {

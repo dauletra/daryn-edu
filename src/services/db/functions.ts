@@ -79,3 +79,34 @@ export async function cleanupOldResultsFn(dryRun = false): Promise<CleanupOldRes
   const result = await cleanupOldResultsCallable({ dryRun })
   return result.data
 }
+
+// ---- AI settings (admin only) ----
+
+export interface AiSettings {
+  model: string
+  defaultModel: string
+  /** Masked key (sk-ant-…a1b2); the key itself never reaches the client. */
+  keyMask: string
+  keySource: 'firestore' | 'secret'
+}
+
+const getAiSettingsCallable = httpsCallable<void, AiSettings>(functions, 'getAiSettings')
+const saveAiSettingsCallable = httpsCallable<
+  { apiKey?: string; model: string; dryRun?: boolean },
+  AiSettings
+>(functions, 'saveAiSettings')
+
+export async function getAiSettingsFn(): Promise<AiSettings> {
+  const result = await getAiSettingsCallable()
+  return result.data
+}
+
+/** Validates key + model on the server; saves unless dryRun. Empty apiKey keeps the current key. */
+export async function saveAiSettingsFn(params: {
+  apiKey?: string
+  model: string
+  dryRun?: boolean
+}): Promise<AiSettings> {
+  const result = await saveAiSettingsCallable(params)
+  return result.data
+}
