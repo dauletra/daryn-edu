@@ -125,8 +125,8 @@ export interface Answer {
   correct?: boolean // Set server-side during grading
 }
 
-/** Anti-cheating audit events appended to TestResult.events during testing. */
-export type TestEventType =
+/** Anti-cheating events the client reports via logTestEvent during testing. */
+export type ClientTestEventType =
   | 'fullscreen_exit'
   | 'tab_hidden'
   | 'window_blur'
@@ -136,6 +136,12 @@ export type TestEventType =
   | 'back_attempt'
   | 'devtools_shortcut'
   | 'print_attempt'
+
+/**
+ * Audit events stored in TestResult.events.
+ * 'late_answers' is added server-side when answers were written after the time limit.
+ */
+export type TestEventType = ClientTestEventType | 'late_answers'
 
 export interface TestEvent {
   type: TestEventType

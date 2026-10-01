@@ -4,9 +4,11 @@ import { db } from "../firebaseAdmin";
 import {
   fisherYates,
   shuffleOptions,
-  gradeAnswers,
+  completeResult,
+  getSavedAnswers,
   type ShuffledQuestion,
 } from "./grading";
+import { DEFAULT_TIME_LIMIT_MIN, getDeadlineMs, getLateWriteMs } from "./timing";
 
 const CHUNK = 30;
 
@@ -39,18 +41,20 @@ export const startTest = onCall(
     }
     const testData = testDoc.data()!;
 
-    // 4. Verify test is assigned to student's class
-    const classId = userData.classId;
-    if (classId) {
-      const classDoc = await db.collection("classes").doc(classId).get();
-      const classData = classDoc.data();
-      if (!classData?.assignedTests?.includes(testId)) {
-        throw new HttpsError("permission-denied", "Тест не назначен вашему классу");
-      }
+    // 4. Verify test is assigned to student's class.
+    // A student without a class (removed from class / class deleted) has no assigned tests.
+    const classId: string | undefined = userData.classId;
+    if (!classId) {
+      throw new HttpsError("permission-denied", "Ученик не состоит в классе");
+    }
+    const classDoc = await db.collection("classes").doc(classId).get();
+    if (!classDoc.data()?.assignedTests?.includes(testId)) {
+      throw new HttpsError("permission-denied", "Тест не назначен вашему классу");
     }
 
     const resultId = `${uid}_${testId}`;
-    const resultDoc = await db.collection("results").doc(resultId).get();
+    const resultRef = db.collection("results").doc(resultId);
+    const resultDoc = await resultRef.get();
 
     // ── 5a. Already completed ─────────────────────────────────────────
     if (resultDoc.exists && resultDoc.data()?.status === "completed") {
@@ -60,34 +64,20 @@ export const startTest = onCall(
     // ── 5b. In progress — resume or expire ────────────────────────────
     if (resultDoc.exists && resultDoc.data()?.status === "in_progress") {
       const resultData = resultDoc.data()!;
-      const startedAt = resultData.startedAt?.toMillis?.() ?? Date.now();
-      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-      const timeLimitSeconds = testData.timeLimit * 60;
-      const remaining = timeLimitSeconds - elapsed;
+      const deadlineMs = getDeadlineMs(resultData, testData.timeLimit);
+      const remaining = Math.ceil((deadlineMs - Date.now()) / 1000);
 
       const questionIds: string[] = resultData.questionIds || [];
       const optionsMap: Record<string, number[]> | undefined = resultData.optionsMap;
 
       // Time expired — grade server-side using auto-saved answers
       if (remaining <= 0) {
-        const savedAnswers = (resultData.answers || []).map(
-          (a: { questionId: string; selectedIndex: number }) => ({
-            questionId: a.questionId,
-            selectedIndex: a.selectedIndex,
-          })
+        const { score, correctCount, total } = await completeResult(
+          resultRef,
+          resultData,
+          getSavedAnswers(resultData),
+          getLateWriteMs(resultDoc, deadlineMs)
         );
-
-        const { correctCount, score, total, wrongQuestionIds, gradedAnswers } =
-          await gradeAnswers(resultData.testId, questionIds, savedAnswers, optionsMap);
-
-        await db.collection("results").doc(resultId).update({
-          answers: gradedAnswers,
-          status: "completed",
-          submittedAt: FieldValue.serverTimestamp(),
-          correctCount,
-          score,
-          wrongQuestionIds,
-        });
 
         return { phase: "finished" as const, score, correctCount, total };
       }
@@ -125,40 +115,30 @@ export const startTest = onCall(
           })
           .filter((q): q is ShuffledQuestion => !!q);
 
-        const savedAnswers = (resultData.answers || []).map(
-          (a: { questionId: string; selectedIndex: number }) => ({
-            questionId: a.questionId,
-            selectedIndex: a.selectedIndex,
-          })
-        );
-
         return {
           phase: "testing" as const,
           resultId,
           questions: restored,
-          answers: savedAnswers,
+          answers: getSavedAnswers(resultData),
           remainingSeconds: remaining,
         };
       }
 
       // NEW path: return stored shuffledQuestions directly — no re-mapping needed
-      const savedAnswers = (resultData.answers || []).map(
-        (a: { questionId: string; selectedIndex: number }) => ({
-          questionId: a.questionId,
-          selectedIndex: a.selectedIndex,
-        })
-      );
-
       return {
         phase: "testing" as const,
         resultId,
         questions: shuffledQuestions,
-        answers: savedAnswers,
+        answers: getSavedAnswers(resultData),
         remainingSeconds: remaining,
       };
     }
 
     // ── 5c. No result — start new test ────────────────────────────────
+
+    if (!testData.published) {
+      throw new HttpsError("failed-precondition", "Тест не опубликован");
+    }
 
     const allQuestionsSnap = await db
       .collection("tests")
@@ -173,6 +153,9 @@ export const startTest = onCall(
     }));
 
     const selected = fisherYates(allQuestions).slice(0, testData.questionCount);
+    if (selected.length === 0) {
+      throw new HttpsError("failed-precondition", "В тесте нет вопросов");
+    }
     const questionIds = selected.map((q) => q.id);
 
     const optionsMap: Record<string, number[]> = {};
@@ -193,7 +176,7 @@ export const startTest = onCall(
       }
     }
 
-    await db.collection("results").doc(resultId).set({
+    await resultRef.set({
       testId,
       studentId: uid,
       classId: classId || "",
@@ -218,7 +201,7 @@ export const startTest = onCall(
       phase: "testing" as const,
       resultId,
       questions: shuffledQuestions,
-      remainingSeconds: testData.timeLimit * 60,
+      remainingSeconds: (testData.timeLimit || DEFAULT_TIME_LIMIT_MIN) * 60,
     };
   }
 );

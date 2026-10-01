@@ -14,6 +14,7 @@ const EVENT_LABELS: Record<TestEventType, string> = {
   back_attempt: 'Артқа қайту әрекеті',
   devtools_shortcut: 'DevTools тіркесімі',
   print_attempt: 'Басып шығару/сақтау әрекеті',
+  late_answers: 'Уақыт біткен соң жауаптарды өзгертті',
 }
 
 const EVENT_ICONS: Record<TestEventType, string> = {
@@ -26,6 +27,7 @@ const EVENT_ICONS: Record<TestEventType, string> = {
   back_attempt: '←',
   devtools_shortcut: '⚙',
   print_attempt: '🖨',
+  late_answers: '⏰',
 }
 
 interface TestViolationsProps {

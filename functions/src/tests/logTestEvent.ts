@@ -1,6 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
+import { GRACE_PERIOD_MS, getDeadlineMs } from "./timing";
 
 const VALID_TYPES = new Set([
   "fullscreen_exit",
@@ -18,12 +19,14 @@ const VALID_TYPES = new Set([
 const MAX_EVENTS_PER_CALL = 50;
 /** Hard cap on total events stored per result (protects doc size + reads). */
 const MAX_EVENTS_PER_RESULT = 500;
+/** Client timestamps further than this from server time are replaced (Timestamp.fromMillis throws on huge values). */
+const MAX_CLIENT_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Append anti-cheating audit events to a TestResult.
  * Client batches events and flushes periodically (see TestTakingPage).
  *
- * Cost: 1 read + 1 write per batched call. Client should debounce.
+ * Cost: 2 reads + 1 write per batched call. Client should debounce.
  */
 export const logTestEvent = onCall(
   { timeoutSeconds: 10 },
@@ -55,7 +58,9 @@ export const logTestEvent = onCall(
     for (const e of events) {
       if (!e || typeof e !== "object") continue;
       if (typeof e.type !== "string" || !VALID_TYPES.has(e.type)) continue;
-      const atMs = typeof e.at === "number" ? e.at : Date.now();
+      const now = Date.now();
+      const atMs =
+        typeof e.at === "number" && Math.abs(e.at - now) <= MAX_CLIENT_CLOCK_SKEW_MS ? e.at : now;
       sanitized.push({ type: e.type, at: Timestamp.fromMillis(atMs) });
     }
 
@@ -75,6 +80,13 @@ export const logTestEvent = onCall(
     }
     if (resultData.status !== "in_progress") {
       // Silently ignore — test already finished, nothing to log
+      return { logged: 0 };
+    }
+
+    // No writes after deadline + grace: submitTest/startTest treat any later
+    // write to the result as the student changing answers after time ran out.
+    const testDoc = await db.collection("tests").doc(resultData.testId).get();
+    if (Date.now() > getDeadlineMs(resultData, testDoc.data()?.timeLimit) + GRACE_PERIOD_MS) {
       return { logged: 0 };
     }
 

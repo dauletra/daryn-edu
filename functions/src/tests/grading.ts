@@ -1,4 +1,10 @@
-import { FieldPath } from "firebase-admin/firestore";
+import {
+  FieldPath,
+  FieldValue,
+  Timestamp,
+  type DocumentData,
+  type DocumentReference,
+} from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
 
 /** Question shape returned to students — no correctIndex. */
@@ -85,10 +91,61 @@ export async function gradeAnswers(
   });
 
   const correctCount = gradedAnswers.filter((a) => a.correct).length;
-  const score = Math.round((correctCount / total) * 100);
+  const score = total > 0 ? Math.round((correctCount / total) * 100) : 0;
   const wrongQuestionIds = gradedAnswers
     .filter((a) => !a.correct)
     .map((a) => a.questionId);
 
   return { correctCount, score, total, wrongQuestionIds, gradedAnswers };
+}
+
+interface AnswerInput {
+  questionId: string;
+  selectedIndex: number;
+}
+
+/** Auto-saved answers from a result doc, without server-set `correct` flags. */
+export function getSavedAnswers(resultData: DocumentData): AnswerInput[] {
+  const raw: unknown = resultData.answers;
+  if (!Array.isArray(raw)) return [];
+  return raw.map((a: AnswerInput) => ({
+    questionId: a.questionId,
+    selectedIndex: a.selectedIndex,
+  }));
+}
+
+/**
+ * Grades answers and marks the result completed.
+ * lateWriteMs (see getLateWriteMs) appends a 'late_answers' audit event so the
+ * teacher sees that answers were changed after the time limit.
+ */
+export async function completeResult(
+  resultRef: DocumentReference,
+  resultData: DocumentData,
+  answers: AnswerInput[],
+  lateWriteMs: number | null
+): Promise<{ score: number; correctCount: number; total: number }> {
+  const { correctCount, score, total, wrongQuestionIds, gradedAnswers } = await gradeAnswers(
+    resultData.testId,
+    resultData.questionIds || [],
+    answers,
+    resultData.optionsMap
+  );
+
+  await resultRef.update({
+    answers: gradedAnswers,
+    status: "completed",
+    submittedAt: FieldValue.serverTimestamp(),
+    correctCount,
+    score,
+    wrongQuestionIds,
+    ...(lateWriteMs !== null && {
+      events: FieldValue.arrayUnion({
+        type: "late_answers",
+        at: Timestamp.fromMillis(lateWriteMs),
+      }),
+    }),
+  });
+
+  return { score, correctCount, total };
 }

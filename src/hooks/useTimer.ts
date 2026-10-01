@@ -9,9 +9,13 @@ interface UseTimerReturn {
   isWarning: boolean
 }
 
+/**
+ * Countdown derived from an absolute deadline, so it stays accurate
+ * when the browser throttles setInterval in background tabs.
+ */
 export function useTimer(onExpire?: () => void): UseTimerReturn {
+  const [deadline, setDeadline] = useState<number | null>(null)
   const [timeLeft, setTimeLeft] = useState(0)
-  const [isRunning, setIsRunning] = useState(false)
   const onExpireRef = useRef(onExpire)
 
   useEffect(() => {
@@ -19,25 +23,26 @@ export function useTimer(onExpire?: () => void): UseTimerReturn {
   }, [onExpire])
 
   useEffect(() => {
-    if (!isRunning || timeLeft <= 0) return
-    const interval = setInterval(() => {
-      setTimeLeft((t) => {
-        if (t <= 1) {
-          setIsRunning(false)
-          onExpireRef.current?.()
-          return 0
-        }
-        return t - 1
-      })
-    }, 1000)
+    if (deadline === null) return
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      setTimeLeft(left)
+      if (left === 0) {
+        clearInterval(interval)
+        setDeadline(null)
+        onExpireRef.current?.()
+      }
+    }
+    const interval = setInterval(tick, 1000)
     return () => clearInterval(interval)
-  }, [isRunning, timeLeft])
+  }, [deadline])
 
   const start = useCallback((seconds: number) => {
-    setTimeLeft(seconds)
-    setIsRunning(true)
+    setTimeLeft(Math.max(0, seconds))
+    setDeadline(Date.now() + seconds * 1000)
   }, [])
 
+  const isRunning = deadline !== null
   const minutes = Math.floor(timeLeft / 60)
   const seconds = timeLeft % 60
   const formatted = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`

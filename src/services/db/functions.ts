@@ -1,19 +1,20 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '@/services/firebase'
-import type { StudentQuestion, TestEventType } from '@/types'
+import type { ClientTestEventType, StudentQuestion } from '@/types'
 
 // ---- startTest / submitTest (used by TestTakingPage) ----
 
-export interface StartTestResponse {
-  phase: 'testing' | 'finished' | 'already_completed'
-  resultId?: string
-  questions?: StudentQuestion[]
-  answers?: { questionId: string; selectedIndex: number }[]
-  remainingSeconds?: number
-  score?: number
-  correctCount?: number
-  total?: number
-}
+export type StartTestResponse =
+  | {
+      phase: 'testing'
+      resultId: string
+      questions: StudentQuestion[]
+      /** Present when resuming an in-progress attempt. */
+      answers?: { questionId: string; selectedIndex: number }[]
+      remainingSeconds: number
+    }
+  | { phase: 'finished'; score: number; correctCount: number; total: number }
+  | { phase: 'already_completed' }
 
 export interface SubmitTestResponse {
   score: number
@@ -47,13 +48,13 @@ interface LogTestEventResponse {
 }
 
 const logTestEventCallable = httpsCallable<
-  { resultId: string; events: { type: TestEventType; at: number }[] },
+  { resultId: string; events: { type: ClientTestEventType; at: number }[] },
   LogTestEventResponse
 >(functions, 'logTestEvent')
 
 export async function logTestEventFn(
   resultId: string,
-  events: { type: TestEventType; at: number }[],
+  events: { type: ClientTestEventType; at: number }[],
 ): Promise<LogTestEventResponse> {
   const result = await logTestEventCallable({ resultId, events })
   return result.data

@@ -1,7 +1,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
-import { gradeAnswers } from "./grading";
+import { completeResult, getSavedAnswers } from "./grading";
+import { GRACE_PERIOD_MS, getDeadlineMs, getLateWriteMs } from "./timing";
 
 export const submitTest = onCall(
   { timeoutSeconds: 30 },
@@ -20,7 +20,8 @@ export const submitTest = onCall(
       throw new HttpsError("invalid-argument", "resultId и answers обязательны");
     }
 
-    const resultDoc = await db.collection("results").doc(resultId).get();
+    const resultRef = db.collection("results").doc(resultId);
+    const resultDoc = await resultRef.get();
     if (!resultDoc.exists) {
       throw new HttpsError("not-found", "Результат не найден");
     }
@@ -35,38 +36,20 @@ export const submitTest = onCall(
       throw new HttpsError("failed-precondition", "Тест уже завершён");
     }
 
-    // Use submitted answers if within grace period, else fall back to auto-saved
-    const startedAt = resultData.startedAt?.toMillis?.() ?? Date.now();
+    // Within deadline + grace → grade answers sent by the client.
+    // Past it → grade auto-saved answers; flag if they were written after the deadline.
     const testDoc = await db.collection("tests").doc(resultData.testId).get();
-    const timeLimitSeconds = (testDoc.data()?.timeLimit ?? 40) * 60;
-    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-    const GRACE_PERIOD = 30;
+    const deadlineMs = getDeadlineMs(resultData, testDoc.data()?.timeLimit);
+    const isWithinTime = Date.now() <= deadlineMs + GRACE_PERIOD_MS;
 
-    const isWithinTime = elapsed <= timeLimitSeconds + GRACE_PERIOD;
-
-    const answersToGrade = isWithinTime
-      ? answers
-      : (resultData.answers || []).map(
-          (a: { questionId: string; selectedIndex: number }) => ({
-            questionId: a.questionId,
-            selectedIndex: a.selectedIndex,
-          })
+    const { score, correctCount, total } = isWithinTime
+      ? await completeResult(resultRef, resultData, answers, null)
+      : await completeResult(
+          resultRef,
+          resultData,
+          getSavedAnswers(resultData),
+          getLateWriteMs(resultDoc, deadlineMs)
         );
-
-    const questionIds: string[] = resultData.questionIds || [];
-    const resultOptionsMap: Record<string, number[]> | undefined = resultData.optionsMap;
-
-    const { correctCount, score, total, wrongQuestionIds, gradedAnswers } =
-      await gradeAnswers(resultData.testId, questionIds, answersToGrade, resultOptionsMap);
-
-    await db.collection("results").doc(resultId).update({
-      answers: gradedAnswers,
-      status: "completed",
-      submittedAt: FieldValue.serverTimestamp(),
-      correctCount,
-      score,
-      wrongQuestionIds,
-    });
 
     return { score, correctCount, total };
   }

@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useTimer } from '@/hooks/useTimer'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useTesting } from '@/context/TestingContext'
+import { useToast } from '@/context/ToastContext'
 import {
   getTest,
   updateResult,
@@ -19,9 +20,51 @@ import { Calculator } from '@/components/testing/Calculator'
 import { PeriodicTable } from '@/components/testing/PeriodicTable'
 import { SolubilityTable } from '@/components/testing/SolubilityTable'
 import { ActivitySeries } from '@/components/testing/ActivitySeries'
-import type { StudentQuestion, Test, TestEventType } from '@/types'
+import { getScoreVariant } from '@/utils/scoreUtils'
+import type { ClientTestEventType, StudentQuestion, Test } from '@/types'
 
-type Phase = 'loading' | 'pre_start' | 'testing' | 'finished'
+type Phase = 'loading' | 'load_error' | 'pre_start' | 'testing' | 'finished'
+
+const SCORE_TEXT_COLORS: Record<ReturnType<typeof getScoreVariant>, string> = {
+  success: 'text-green-600',
+  info: 'text-blue-600',
+  warning: 'text-yellow-600',
+  danger: 'text-red-600',
+}
+
+/** startTest error codes (HttpsError) → message for the student. */
+const START_ERROR_MESSAGES: Record<string, string> = {
+  'functions/permission-denied': 'Бұл тест сіздің сыныбыңызға тағайындалмаған',
+  'functions/not-found': 'Тест табылмады',
+  'functions/failed-precondition': 'Тест әлі дайын емес. Мұғаліміңізге хабарласыңыз',
+}
+
+function getStartErrorMessage(err: unknown): string {
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : ''
+  return START_ERROR_MESSAGES[code] ?? 'Тестті бастау мүмкін болмады. Қайталап көріңіз'
+}
+
+// Local copy of answers: covers the debounce window of auto-save when the page
+// is refreshed or closed. Storage may be unavailable (private mode) — ignore errors.
+const answersBackupKey = (uid: string, testId: string) => `test-answers:${uid}:${testId}`
+
+function readAnswersBackup(key: string): unknown[] | null {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    return Array.isArray(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function writeAnswersBackup(key: string, answers: (number | null)[]) {
+  if (!key) return
+  try { localStorage.setItem(key, JSON.stringify(answers)) } catch { /* ignore */ }
+}
+
+function clearAnswersBackup(key: string) {
+  try { localStorage.removeItem(key) } catch { /* ignore */ }
+}
 
 export function TestTakingPage() {
   const { id: testId } = useParams<{ id: string }>()
@@ -31,6 +74,8 @@ export function TestTakingPage() {
   const isResume = location.state?.resume === true
   const { isFullscreen, enter: enterFullscreen } = useFullscreen()
   const { setIsTestingActive } = useTesting()
+  const { showError } = useToast()
+  const backupKey = user && testId ? answersBackupKey(user.uid, testId) : ''
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [test, setTest] = useState<Test | null>(null)
@@ -63,9 +108,9 @@ export function TestTakingPage() {
 
   // --- Anti-cheating event audit log ---
   const resultIdRef = useRef('')
-  const eventQueueRef = useRef<{ type: TestEventType; at: number }[]>([])
+  const eventQueueRef = useRef<{ type: ClientTestEventType; at: number }[]>([])
   const flushTimerRef = useRef<ReturnType<typeof setTimeout>>(null)
-  const lastEventAtRef = useRef<Map<TestEventType, number>>(new Map())
+  const lastEventAtRef = useRef<Map<ClientTestEventType, number>>(new Map())
 
   useEffect(() => {
     resultIdRef.current = resultId
@@ -84,7 +129,7 @@ export function TestTakingPage() {
 
   /** Dedupes rapid same-type events (e.g. blur fires twice on Alt+Tab),
    *  then flushes the queue 3s later. Cost: roughly one write per 3s of activity. */
-  const logEvent = useCallback((type: TestEventType) => {
+  const logEvent = useCallback((type: ClientTestEventType) => {
     const now = Date.now()
     const lastTime = lastEventAtRef.current.get(type) ?? 0
     if (now - lastTime < 3000) return
@@ -295,6 +340,7 @@ export function TestTakingPage() {
 
     try {
       const result = await submitTestFn(resultId, answerPayload)
+      clearAnswersBackup(backupKey)
       setScore({ correct: result.correctCount, total: result.total, percent: result.score })
       if (testStartTimeRef.current) setDurationMs(Date.now() - testStartTimeRef.current)
       setPhase('finished')
@@ -304,7 +350,7 @@ export function TestTakingPage() {
     } finally {
       setSubmitting(false)
     }
-  }, [questions, resultId, flushEvents])
+  }, [questions, resultId, flushEvents, backupKey])
 
   const handleTimerExpire = useCallback(() => {
     handleSubmit(true)
@@ -314,21 +360,31 @@ export function TestTakingPage() {
 
   // --- Init: load test via Cloud Function ---
 
+  const uid = user?.uid
+
   useEffect(() => {
-    if (!testId || !user) return
+    if (!testId || !uid) return
     let cancelled = false
 
     async function init() {
       // Fetch test metadata for pre_start screen
-      const testData = await getTest(testId!)
-      if (!testData || cancelled) return
-      setTest(testData)
-      setPhase('pre_start')
+      try {
+        const testData = await getTest(testId!)
+        if (cancelled) return
+        if (!testData) {
+          setPhase('load_error')
+          return
+        }
+        setTest(testData)
+        setPhase('pre_start')
+      } catch {
+        if (!cancelled) setPhase('load_error')
+      }
     }
 
     init()
     return () => { cancelled = true }
-  }, [testId, user?.uid])
+  }, [testId, uid])
 
   // --- Start or resume test via Cloud Function ---
 
@@ -343,42 +399,56 @@ export function TestTakingPage() {
       const result = await startTestFn(testId)
 
       if (result.phase === 'already_completed') {
+        clearAnswersBackup(backupKey)
         navigate('/student/tests', { replace: true })
         return
       }
 
       if (result.phase === 'finished') {
+        clearAnswersBackup(backupKey)
         setScore({
-          correct: result.correctCount!,
-          total: result.total!,
-          percent: result.score!,
+          correct: result.correctCount,
+          total: result.total,
+          percent: result.score,
         })
         setPhase('finished')
         return
       }
 
       // phase === 'testing'
-      setResultId(result.resultId!)
-      setQuestions(result.questions!)
+      setResultId(result.resultId)
+      setQuestions(result.questions)
 
-      // Restore answers if resuming
-      if (result.answers && result.answers.length > 0) {
-        const restored: (number | null)[] = result.questions!.map((q) => {
-          const existing = result.answers!.find((a) => a.questionId === q.id)
-          return existing && existing.selectedIndex >= 0 ? existing.selectedIndex : null
-        })
-        setAnswers(restored)
-        answersRef.current = restored
-      } else {
-        const empty: (number | null)[] = new Array(result.questions!.length).fill(null)
-        setAnswers(empty)
-        answersRef.current = empty
+      // Restore answers if resuming: server copy, then newer local picks on top
+      const serverAnswers = result.answers ?? []
+      const restored: (number | null)[] = result.questions.map((q) => {
+        const existing = serverAnswers.find((a) => a.questionId === q.id)
+        return existing && existing.selectedIndex >= 0 ? existing.selectedIndex : null
+      })
+      const backup = readAnswersBackup(backupKey)
+      const merged: (number | null)[] =
+        backup && backup.length === restored.length
+          ? restored.map((a, i) => {
+              const local = backup[i]
+              return typeof local === 'number' ? local : a
+            })
+          : restored
+      setAnswers(merged)
+      answersRef.current = merged
+      lastSavedRef.current = JSON.stringify(merged)
+      if (merged.some((a, i) => a !== restored[i])) {
+        const answerDocs = result.questions.map((q, i) => ({
+          questionId: q.id,
+          selectedIndex: merged[i] ?? -1,
+        }))
+        updateResult(result.resultId, { answers: answerDocs }).catch(() => {})
       }
 
       testStartTimeRef.current = Date.now()
-      startTimer(result.remainingSeconds!)
+      startTimer(result.remainingSeconds)
       setPhase('testing')
-    } catch {
+    } catch (err) {
+      showError(getStartErrorMessage(err))
       setPhase('pre_start')
     }
   }
@@ -388,6 +458,7 @@ export function TestTakingPage() {
     newAnswers[currentIndex] = optionIndex
     setAnswers(newAnswers)
     answersRef.current = newAnswers
+    writeAnswersBackup(backupKey, newAnswers)
     scheduleSave(newAnswers)
   }
 
@@ -396,6 +467,17 @@ export function TestTakingPage() {
   // --- RENDER ---
 
   if (phase === 'loading') return <LoadingSpinner />
+
+  if (phase === 'load_error') {
+    return (
+      <div className="max-w-md mx-auto mt-12">
+        <div className="bg-white rounded-xl shadow-sm p-6 text-center">
+          <p className="text-red-600 font-medium mb-4">Тестті жүктеу мүмкін болмады</p>
+          <Button onClick={() => navigate('/student/tests')}>Тесттерге оралу</Button>
+        </div>
+      </div>
+    )
+  }
 
   if (phase === 'pre_start' && test) {
     return (
@@ -425,12 +507,7 @@ export function TestTakingPage() {
   }
 
   if (phase === 'finished' && score) {
-    const colorClass =
-      score.percent >= 70
-        ? 'text-green-600'
-        : score.percent >= 50
-        ? 'text-yellow-600'
-        : 'text-red-600'
+    const colorClass = SCORE_TEXT_COLORS[getScoreVariant(score.percent)]
 
     return (
       <div className="max-w-md mx-auto mt-12">
