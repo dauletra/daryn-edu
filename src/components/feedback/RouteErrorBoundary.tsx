@@ -1,42 +1,22 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useRouteError } from 'react-router-dom'
-
-const RELOAD_FLAG = 'chunk-reload-attempted'
-
-function isChunkLoadError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const msg = error.message || ''
-  const name = error.name || ''
-  return (
-    name === 'ChunkLoadError' ||
-    msg.includes('Failed to fetch dynamically imported module') ||
-    msg.includes('Importing a module script failed') ||
-    msg.includes('error loading dynamically imported module')
-  )
-}
+import { autoReload, canAutoReload, isChunkLoadError } from '@/utils/chunkReload'
 
 export function RouteErrorBoundary() {
   const error = useRouteError()
+  // Decided once per error — autoReload() records the time, and a re-render
+  // before the reload completes must not flash the error screen
+  const willReload = useMemo(() => isChunkLoadError(error) && canAutoReload(), [error])
 
   useEffect(() => {
     // After a deploy, old clients reference hashed chunk names that no
-    // longer exist on the CDN. Auto-reload once to pick up the new index.html.
-    if (isChunkLoadError(error) && !sessionStorage.getItem(RELOAD_FLAG)) {
-      sessionStorage.setItem(RELOAD_FLAG, '1')
-      window.location.reload()
-    }
-  }, [error])
+    // longer exist on the CDN. Reload to pick up the new index.html.
+    if (willReload) autoReload()
+  }, [willReload])
 
-  if (isChunkLoadError(error) && !sessionStorage.getItem(RELOAD_FLAG)) {
-    return null
-  }
+  if (willReload) return null
 
   console.error('Route error:', error)
-
-  const handleReload = () => {
-    sessionStorage.removeItem(RELOAD_FLAG)
-    window.location.reload()
-  }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6 bg-gray-50">
@@ -46,7 +26,7 @@ export function RouteErrorBoundary() {
           Парақты қайта жүктеп көріңіз. Қате қайталанса, әкімшіге хабарласыңыз.
         </p>
         <button
-          onClick={handleReload}
+          onClick={() => window.location.reload()}
           className="px-4 py-2 rounded-lg font-medium bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
         >
           Қайта жүктеу

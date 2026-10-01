@@ -1,9 +1,13 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/services/firebase'
 import { signIn as authSignIn, signOut as authSignOut, getUserProfile } from '@/services/auth'
+import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus'
 import type { AppUser } from '@/types'
+
+/** Re-read the profile (class, role, blocked flag) at most this often when the user returns to the tab. */
+const PROFILE_REFRESH_INTERVAL_MS = 5 * 60_000
 
 interface AuthContextType {
   user: AppUser | null
@@ -48,6 +52,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
     return unsubscribe
   }, [])
+
+  // Picks up changes made by an admin/moderator while the tab stayed open
+  // (student moved to another class, moderator blocked) without a manual reload.
+  const refreshProfile = useCallback(async () => {
+    const uid = auth.currentUser?.uid
+    if (!uid) return
+    let profile: AppUser | null
+    try {
+      profile = await getUserProfile(uid)
+    } catch {
+      return // network error — keep the current profile
+    }
+    if (auth.currentUser?.uid !== uid) return
+    if (!profile || isBlocked(profile)) {
+      // Account deleted or blocked
+      setUser(null)
+      authSignOut().catch(() => {})
+      return
+    }
+    // Same object when nothing changed — no re-render of the whole app
+    setUser((prev) => (JSON.stringify(prev) === JSON.stringify(profile) ? prev : profile))
+  }, [])
+
+  useRefreshOnFocus(() => void refreshProfile(), PROFILE_REFRESH_INTERVAL_MS, !!user)
 
   const signIn = async (email: string, password: string) => {
     const profile = await authSignIn(email, password)

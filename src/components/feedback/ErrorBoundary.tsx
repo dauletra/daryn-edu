@@ -1,5 +1,6 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
+import { autoReload, canAutoReload, isChunkLoadError } from '@/utils/chunkReload'
 
 interface Props {
   children: ReactNode
@@ -7,20 +8,6 @@ interface Props {
 
 interface State {
   error: Error | null
-}
-
-const RELOAD_FLAG = 'chunk-reload-attempted'
-
-function isChunkLoadError(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const msg = error.message || ''
-  const name = error.name || ''
-  return (
-    name === 'ChunkLoadError' ||
-    msg.includes('Failed to fetch dynamically imported module') ||
-    msg.includes('Importing a module script failed') ||
-    msg.includes('error loading dynamically imported module')
-  )
 }
 
 export class ErrorBoundary extends Component<Props, State> {
@@ -32,17 +19,15 @@ export class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     // After a deploy, old clients reference hashed chunk names that no
-    // longer exist on the CDN. Auto-reload once to pick up the new index.html.
-    if (isChunkLoadError(error) && !sessionStorage.getItem(RELOAD_FLAG)) {
-      sessionStorage.setItem(RELOAD_FLAG, '1')
-      window.location.reload()
+    // longer exist on the CDN. Reload to pick up the new index.html.
+    if (isChunkLoadError(error) && canAutoReload()) {
+      autoReload()
       return
     }
     console.error('ErrorBoundary caught:', error, info)
   }
 
   handleReload = () => {
-    sessionStorage.removeItem(RELOAD_FLAG)
     window.location.reload()
   }
 

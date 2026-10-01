@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestBanks, getTests, createTestBank, updateTestBank, deleteTestBank } from '@/services/db'
+import { getTests, createTestBank, updateTestBank, deleteTestBank } from '@/services/db'
+import { useBank } from '@/context/BankContext'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -14,7 +15,8 @@ const CURRENT_YEAR = new Date().getFullYear()
 const YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i)
 
 export function TestBanksPage() {
-  const { data: banks, loading: loadingBanks, refetch } = useFirestoreQuery(() => getTestBanks())
+  // Shared with the bank picker in the header, so changes show up there immediately
+  const { banks, loading: loadingBanks, refetchBanks } = useBank()
   const { data: allTests, loading: loadingTests } = useFirestoreQuery(() => getTests())
   const { showSuccess, showError } = useToast()
 
@@ -63,7 +65,7 @@ export function TestBanksPage() {
       showSuccess('Тест банкі жасалды')
       setShowCreate(false)
       resetForm()
-      refetch()
+      void refetchBanks()
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Жасау қатесі')
     } finally {
@@ -79,7 +81,7 @@ export function TestBanksPage() {
       showSuccess('Банк жаңартылды')
       setEditingBank(null)
       resetForm()
-      refetch()
+      void refetchBanks()
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Жаңарту қатесі')
     } finally {
@@ -93,7 +95,7 @@ export function TestBanksPage() {
       await deleteTestBank(confirmDelete)
       showSuccess('Банк жойылды')
       setConfirmDelete(null)
-      refetch()
+      void refetchBanks()
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Жою қатесі')
     }

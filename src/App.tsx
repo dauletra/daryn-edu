@@ -1,9 +1,10 @@
-import { createBrowserRouter, RouterProvider, Outlet } from 'react-router-dom'
+import { createBrowserRouter, RouterProvider } from 'react-router-dom'
 import { AuthProvider } from '@/context/AuthContext'
 import { ToastProvider } from '@/context/ToastContext'
 import { BankProvider } from '@/context/BankContext'
 import { ErrorBoundary } from '@/components/feedback/ErrorBoundary'
 import { RouteErrorBoundary } from '@/components/feedback/RouteErrorBoundary'
+import { RootLayout } from '@/components/layout/RootLayout'
 import { publicRoutes } from '@/routes/publicRoutes'
 import { adminRoutes } from '@/routes/adminRoutes'
 import { moderatorRoutes } from '@/routes/moderatorRoutes'
@@ -11,7 +12,7 @@ import { studentRoutes } from '@/routes/studentRoutes'
 
 const router = createBrowserRouter([
   {
-    element: <Outlet />,
+    element: <RootLayout />,
     errorElement: <RouteErrorBoundary />,
     children: [
       ...publicRoutes,
