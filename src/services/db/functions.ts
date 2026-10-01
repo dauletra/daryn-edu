@@ -80,6 +80,33 @@ export async function cleanupOldResultsFn(dryRun = false): Promise<CleanupOldRes
   return result.data
 }
 
+// ---- Academic year transition (admin only) ----
+
+export type ClassTransitionAction = 'promote' | 'graduate' | 'archive'
+
+export interface PromoteAcademicYearResponse {
+  promoted: number
+  graduated: number
+  archived: number
+  studentsMoved: number
+  graduates: number
+  graduatesDisabled: number
+  failedWrites: number
+}
+
+const promoteAcademicYearCallable = httpsCallable<
+  { fromYear: number; classes: { classId: string; action: ClassTransitionAction; newName?: string }[] },
+  PromoteAcademicYearResponse
+>(functions, 'promoteAcademicYear', { timeout: 300000 })
+
+export async function promoteAcademicYearFn(
+  fromYear: number,
+  classes: { classId: string; action: ClassTransitionAction; newName?: string }[]
+): Promise<PromoteAcademicYearResponse> {
+  const result = await promoteAcademicYearCallable({ fromYear, classes })
+  return result.data
+}
+
 // ---- AI settings (admin only) ----
 
 export interface AiSettings {

@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/services/firebase'
 import type { Class, Test } from '@/types'
+import { getCurrentAcademicYear } from '@/utils/academicYear'
 
 export async function getClasses(): Promise<Class[]> {
   const snap = await getDocs(collection(db, 'classes'))
@@ -24,13 +25,19 @@ export async function getClass(classId: string): Promise<Class | null> {
   return { id: docSnap.id, ...docSnap.data() } as Class
 }
 
-export async function createClass(name: string, createdBy: string): Promise<string> {
+/** Level from the leading number of the name ("10А" → 10), if it is 7–11. */
+function levelFromName(name: string): Class['classLevel'] {
   const match = name.match(/^(\d+)/)
   const level = match ? parseInt(match[1], 10) : undefined
-  const classLevel = level && [7, 8, 9, 10, 11].includes(level) ? level : undefined
+  return level && [7, 8, 9, 10, 11].includes(level) ? (level as Class['classLevel']) : undefined
+}
+
+export async function createClass(name: string, createdBy: string): Promise<string> {
+  const classLevel = levelFromName(name)
   const docRef = await addDoc(collection(db, 'classes'), {
     name,
     ...(classLevel !== undefined && { classLevel }),
+    academicYear: getCurrentAcademicYear(),
     studentIds: [],
     assignedTests: [],
     createdBy,
@@ -40,6 +47,15 @@ export async function createClass(name: string, createdBy: string): Promise<stri
 
 export async function updateClass(id: string, data: Partial<Pick<Class, 'name' | 'activeBankId'>>): Promise<void> {
   await updateDoc(doc(db, 'classes', id), data)
+}
+
+/** Renames a class; the level follows the leading number of the new name, as on creation. */
+export async function renameClass(id: string, name: string): Promise<void> {
+  const classLevel = levelFromName(name)
+  await updateDoc(doc(db, 'classes', id), {
+    name,
+    ...(classLevel !== undefined && { classLevel }),
+  })
 }
 
 export async function deleteClass(id: string): Promise<void> {

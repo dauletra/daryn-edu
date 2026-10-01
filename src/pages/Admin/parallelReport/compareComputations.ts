@@ -1,4 +1,5 @@
 import type { TestResult, Class, StudentUser, ClassLevel, TestBank } from '@/types'
+import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 
 const PASS_THRESHOLD = 40
 const CLASS_LEVELS: ClassLevel[] = [7, 8, 9, 10, 11]
@@ -124,12 +125,15 @@ function computeBankStat(
 }
 
 export function computeCompareReport(input: ComputeInput): CompareReportPayload {
-  const studentsTotal = input.students.length
-
   const sortedBanks = [...input.banks].sort(compareChronological)
 
+  // Coverage per bank: students of that academic year's classes (banks may span years)
   const banks: CompareBankStat[] = sortedBanks.map((bank) =>
-    computeBankStat(bank, input.resultsByBankId[bank.id] ?? [], studentsTotal)
+    computeBankStat(
+      bank,
+      input.resultsByBankId[bank.id] ?? [],
+      studentsOfClasses(classesOfYear(input.classes, bank.academicYear), input.students).length
+    )
   )
 
   const parallelSet = new Set<ClassLevel>()

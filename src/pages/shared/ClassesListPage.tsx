@@ -10,12 +10,30 @@ import { Modal } from '@/components/ui/Modal'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { validateField, required } from '@/utils/validation'
+import { formatAcademicYear, isActiveClass } from '@/utils/academicYear'
+import type { Class } from '@/types'
+
+const byLevelAndName = (a: Class, b: Class) =>
+  (a.classLevel ?? 99) - (b.classLevel ?? 99) || a.name.localeCompare(b.name)
 
 export function ClassesListPage({ basePath }: { basePath: string }) {
   const { user } = useAuth()
-  const { data: classes, loading, refetch } = useFirestoreQuery(() => getClasses())
+  const { data: allClasses, loading, refetch } = useFirestoreQuery(() => getClasses())
   const { data: testBanks } = useFirestoreQuery(() => getTestBanks())
   const { showSuccess, showError } = useToast()
+  const [showArchive, setShowArchive] = useState(false)
+
+  const classes = (allClasses ?? []).filter(isActiveClass).sort(byLevelAndName)
+  // Archived classes grouped by academic year, newest year first
+  const archiveByYear = Object.entries(
+    (allClasses ?? [])
+      .filter((c) => c.archived)
+      .reduce<Record<string, Class[]>>((acc, c) => {
+        const key = String(c.academicYear ?? 0)
+        ;(acc[key] ??= []).push(c)
+        return acc
+      }, {})
+  ).sort(([a], [b]) => Number(b) - Number(a))
 
   const getBankLabel = (bankId?: string) => {
     if (!bankId) return null
@@ -61,10 +79,42 @@ export function ClassesListPage({ basePath }: { basePath: string }) {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Сыныптар</h1>
-        <Button onClick={() => setModalOpen(true)}>Сынып жасау</Button>
+        <div className="flex items-center gap-2">
+          {archiveByYear.length > 0 && (
+            <Button variant="secondary" onClick={() => setShowArchive((v) => !v)}>
+              {showArchive ? 'Ағымдағы сыныптар' : 'Мұрағат'}
+            </Button>
+          )}
+          {!showArchive && <Button onClick={() => setModalOpen(true)}>Сынып жасау</Button>}
+        </div>
       </div>
 
-      {classes && classes.length > 0 ? (
+      {showArchive ? (
+        <div className="flex flex-col gap-6">
+          {archiveByYear.map(([year, yearClasses]) => (
+            <section key={year}>
+              <h2 className="text-sm font-semibold text-gray-500 mb-2">
+                {Number(year) ? `${formatAcademicYear(Number(year))} оқу жылы` : 'Оқу жылы көрсетілмеген'}
+              </h2>
+              <div className="grid grid-cols-1 gap-2">
+                {[...yearClasses].sort(byLevelAndName).map((cls) => (
+                  <Link
+                    key={cls.id}
+                    to={`${basePath}/${cls.id}`}
+                    className="bg-white rounded-xl shadow-sm p-4 hover:bg-gray-50 transition-colors flex items-center justify-between"
+                  >
+                    <span className="flex items-center gap-3">
+                      <span className="font-medium text-gray-700">{cls.name}</span>
+                      <Badge variant="info">{cls.studentIds?.length ?? 0} оқушы</Badge>
+                    </span>
+                    <span className="text-sm text-blue-600">Ашу</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : classes.length > 0 ? (
         <div className="grid grid-cols-1 gap-4">
           {classes.map((cls) => (
             <Link

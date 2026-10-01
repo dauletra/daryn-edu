@@ -6,6 +6,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type { ClassLevel, TestResult } from '@/types'
 import { computeOverallStats, groupByClass, groupBySubject } from './analytics/analyticsUtils'
 import { getScoreColor, getGradeColor } from '@/utils/scoreUtils'
+import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 
 type Tab = 'classes' | 'subjects'
 
@@ -13,7 +14,7 @@ export function AdminAnalyticsPage() {
   const { data: classes, loading: loadingClasses } = useFirestoreQuery(() => getClasses())
   const { data: students, loading: loadingStudents } = useFirestoreQuery(() => getUsers('student'))
   const { data: subjects, loading: loadingSubjects } = useFirestoreQuery(() => getSubjects())
-  const { selectedBankId, loading: loadingBanks } = useBank()
+  const { selectedBankId, selectedBank, loading: loadingBanks } = useBank()
 
   const [filterClassLevel, setFilterClassLevel] = useState<ClassLevel | ''>('')
   const [filterSubjectId, setFilterSubjectId] = useState('')
@@ -32,11 +33,11 @@ export function AdminAnalyticsPage() {
     [selectedBankId, filterClassLevel]
   )
 
-  // Filter classes by selected grade level
+  // Classes of the bank's academic year (archived ones for past years) at the selected level
   const filteredClasses = useMemo(() => {
     if (!classes || !filterClassLevel) return []
-    return classes.filter((c) => c.classLevel === filterClassLevel)
-  }, [classes, filterClassLevel])
+    return classesOfYear(classes, selectedBank?.academicYear).filter((c) => c.classLevel === filterClassLevel)
+  }, [classes, filterClassLevel, selectedBank?.academicYear])
 
   // Apply client-side subject filter (classLevel already filtered at DB level)
   const filteredResults = useMemo(() => {
@@ -48,8 +49,7 @@ export function AdminAnalyticsPage() {
   // Enrolled students matching the parallel filter
   const filteredStudents = useMemo(() => {
     if (!students || !filterClassLevel) return []
-    const classIds = new Set(filteredClasses.map((c) => c.id))
-    return students.filter((s) => s.classId && classIds.has(s.classId))
+    return studentsOfClasses(filteredClasses, students)
   }, [students, filteredClasses, filterClassLevel])
 
   const overallStats = useMemo(

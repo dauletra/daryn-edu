@@ -78,6 +78,7 @@ export function BankReportPage() {
         bankTitle: bank.name,
         period,
         classLevel,
+        academicYear: bank.academicYear,
         results,
         classes,
         students,
@@ -86,6 +87,7 @@ export function BankReportPage() {
     return computeBankReport({
       bankTitle: bank.name,
       period,
+      academicYear: bank.academicYear,
       results,
       classes,
       students,

@@ -4,7 +4,7 @@ import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import {
   getClass, getTests, getUsers, getTestBanks,
   assignTestToClass, removeTestFromClass,
-  removeStudentFromClass, createStudentsBulk, deleteClass, updateClass,
+  removeStudentFromClass, createStudentsBulk, deleteClass, updateClass, renameClass,
 } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { useAuth } from '@/hooks/useAuth'
@@ -12,9 +12,11 @@ import { useBank } from '@/context/BankContext'
 import { formatTestTitle } from '@/utils/testTitle'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { printCredentials } from '@/pages/shared/printCredentials'
+import { formatAcademicYear } from '@/utils/academicYear'
 
 export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLabel: string }) {
   const { id } = useParams<{ id: string }>()
@@ -47,15 +49,21 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const [changeBankModalOpen, setChangeBankModalOpen] = useState(false)
   const [newBankId, setNewBankId] = useState('')
 
+  // Rename class
+  const [renameOpen, setRenameOpen] = useState(false)
+  const [renameValue, setRenameValue] = useState('')
+
   // Remove student
   const [confirmRemove, setConfirmRemove] = useState<{ studentId: string; studentName: string } | null>(null)
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(false)
 
   const classStudents = allStudents?.filter((s) => cls?.studentIds?.includes(s.uid)) ?? []
   const alreadyAssigned = new Set(cls?.assignedTests ?? [])
+  // Past academic year: kept as history for reports, no edits
+  const readOnly = !!cls?.archived
   const canDeleteClass =
-    user?.role === 'admin' ||
-    (user?.role === 'moderator' && cls?.createdBy === user?.uid)
+    !readOnly &&
+    (user?.role === 'admin' || (user?.role === 'moderator' && cls?.createdBy === user?.uid))
 
   // Tests in selected bank (published only, not already assigned)
   // Moderators see only their own tests; admin sees all
@@ -88,6 +96,23 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
       showSuccess('Белсенді банк жаңартылды')
       setChangeBankModalOpen(false)
       setNewBankId('')
+      refetch()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleRename = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const name = renameValue.trim()
+    if (!cls || !name) return
+    setSubmitting(true)
+    try {
+      await renameClass(cls.id, name)
+      showSuccess('Сынып атауы өзгертілді')
+      setRenameOpen(false)
       refetch()
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Қате')
@@ -232,12 +257,61 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
         </Link>
         <span className="text-gray-400">/</span>
         <h1 className="text-2xl font-bold text-gray-900">{cls.name}</h1>
-        {canDeleteClass && (
-          <Button variant="danger" className="text-xs ml-auto" onClick={() => setConfirmDeleteClass(true)}>
-            Сыныпты жою
-          </Button>
-        )}
+        <div className="flex items-center gap-2 ml-auto">
+          {!readOnly && (
+            <Button
+              variant="secondary"
+              className="text-xs"
+              onClick={() => { setRenameValue(cls.name); setRenameOpen(true) }}
+            >
+              Атауын өзгерту
+            </Button>
+          )}
+          {canDeleteClass && (
+            <Button variant="danger" className="text-xs" onClick={() => setConfirmDeleteClass(true)}>
+              Сыныпты жою
+            </Button>
+          )}
+        </div>
       </div>
+
+      <Modal isOpen={renameOpen} onClose={() => setRenameOpen(false)} title="Сынып атауын өзгерту">
+        <form onSubmit={handleRename} className="flex flex-col gap-4">
+          <Input
+            id="class-rename"
+            label="Жаңа атауы"
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            maxLength={50}
+            placeholder="11Б"
+          />
+          <p className="text-xs text-gray-500">
+            Тек ағымдағы сыныптың атауы өзгереді. Өткен жылдардың есептері мұрағаттағы атаумен қалады.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" type="button" onClick={() => setRenameOpen(false)}>Болдырмау</Button>
+            <Button type="submit" isLoading={submitting} disabled={!renameValue.trim() || renameValue.trim() === cls.name}>
+              Сақтау
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {(readOnly || cls.previousClassId) && (
+        <div className="bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 mb-6 text-sm text-gray-600 flex flex-wrap items-center gap-x-4 gap-y-1">
+          {readOnly && (
+            <span>
+              Мұрағаттағы сынып
+              {cls.academicYear !== undefined && ` · ${formatAcademicYear(cls.academicYear)} оқу жылы`} · тек қарау
+            </span>
+          )}
+          {cls.previousClassId && (
+            <Link to={`${backTo}/${cls.previousClassId}`} className="text-blue-600 hover:text-blue-800">
+              Өткен оқу жылындағы сынып →
+            </Link>
+          )}
+        </div>
+      )}
 
       {/* Students Section */}
       <div className="bg-white rounded-xl shadow-sm p-4 mb-6">
@@ -255,13 +329,15 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
                 Кіру деректерін басып шығару
               </Button>
             )}
-            <Button
-              variant="secondary"
-              className="text-xs"
-              onClick={() => setAddStudentsModalOpen(true)}
-            >
-              Оқушы қосу
-            </Button>
+            {!readOnly && (
+              <Button
+                variant="secondary"
+                className="text-xs"
+                onClick={() => setAddStudentsModalOpen(true)}
+              >
+                Оқушы қосу
+              </Button>
+            )}
           </div>
         </div>
 
@@ -285,12 +361,14 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
                     <td className="px-4 py-2 text-sm text-gray-500 font-mono text-xs">{s.email}</td>
                     <td className="px-4 py-2 text-sm text-gray-500 font-mono text-xs">{s.plainPassword ?? '—'}</td>
                     <td className="px-4 py-2 text-right">
-                      <button
-                        onClick={() => setConfirmRemove({ studentId: s.uid, studentName: s.name })}
-                        className="text-red-500 hover:text-red-700 text-xs cursor-pointer"
-                      >
-                        Жою
-                      </button>
+                      {!readOnly && (
+                        <button
+                          onClick={() => setConfirmRemove({ studentId: s.uid, studentName: s.name })}
+                          className="text-red-500 hover:text-red-700 text-xs cursor-pointer"
+                        >
+                          Жою
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -303,7 +381,7 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
       </div>
 
       {/* Active Bank Section */}
-      <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
+      {!readOnly && <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
         <div className="flex items-center justify-between">
           <div>
             <span className="text-sm font-medium text-gray-700">Оқушыларға арналған белсенді банк: </span>
@@ -340,7 +418,7 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
             </Button>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Assigned Tests Section */}
       <div className="bg-white rounded-xl shadow-sm p-4">
@@ -348,13 +426,15 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
           <h2 className="text-lg font-semibold text-gray-900">
             Тағайындалған тесттер <Badge variant="success">{visibleAssignedTestIds.length}</Badge>
           </h2>
-          <Button
-            variant="secondary"
-            className="text-xs"
-            onClick={() => setAssignModalOpen(true)}
-          >
-            Тест тағайындау
-          </Button>
+          {!readOnly && (
+            <Button
+              variant="secondary"
+              className="text-xs"
+              onClick={() => setAssignModalOpen(true)}
+            >
+              Тест тағайындау
+            </Button>
+          )}
         </div>
 
         {visibleAssignedTestIds.length > 0 ? (
@@ -366,12 +446,14 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
                 <span className={testExists ? 'text-gray-900' : 'text-red-400 italic'}>
                   {testExists ? getTestTitle(testId) : 'Тест жойылды'}
                 </span>
-                <button
-                  onClick={() => handleRemoveTest(testId)}
-                  className="text-red-500 hover:text-red-700 text-xs cursor-pointer"
-                >
-                  Алу
-                </button>
+                {!readOnly && (
+                  <button
+                    onClick={() => handleRemoveTest(testId)}
+                    className="text-red-500 hover:text-red-700 text-xs cursor-pointer"
+                  >
+                    Алу
+                  </button>
+                )}
               </div>
               )
             })}

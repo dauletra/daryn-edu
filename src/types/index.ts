@@ -36,6 +36,10 @@ export interface StudentUser extends BaseUser {
   classId?: string
   /** Stored plain so admins/moderators can hand out credentials; never expose to other students. */
   plainPassword?: string
+  /** Set by the academic-year transition for 11th graders; login is disabled. */
+  graduated?: boolean
+  /** Start year of the academic year that begins right after graduation. */
+  graduationYear?: number
 }
 
 /**
@@ -63,6 +67,15 @@ export interface Class {
   assignedTests: string[]
   createdBy?: string
   activeBankId?: string
+  /**
+   * Start year of the academic year (2025 = 2025–2026), same as TestBank.academicYear.
+   * Missing on classes created before the first academic-year transition.
+   */
+  academicYear?: number
+  /** Past academic year: read-only history, studentIds frozen as of the year end. */
+  archived?: boolean
+  /** The same class in the previous academic year (set by the transition). */
+  previousClassId?: string
 }
 
 export interface TestBank {

@@ -16,3 +16,4 @@ export { logTestEvent } from "./tests/logTestEvent";
 export { migrateResultsData } from "./maintenance/migrateResultsData";
 export { cleanupOldResults } from "./maintenance/cleanupOldResults";
 export { onUserDeleted } from "./auth/onUserDeleted";
+export { promoteAcademicYear } from "./classes/promoteAcademicYear";

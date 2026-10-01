@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Badge } from '@/components/ui/Badge'
+import { formatAcademicYear, isActiveClass } from '@/utils/academicYear'
 
 export function StudentsPage() {
   const { data: students, loading: loadingStudents, refetch } = useFirestoreQuery(() => getUsers('student'))
@@ -30,21 +31,34 @@ export function StudentsPage() {
 
   // Search
   const [search, setSearch] = useState('')
+  // Graduates (from the academic-year transition) are listed separately
+  const [showGraduates, setShowGraduates] = useState(false)
+
+  const graduatesCount = students?.filter((s) => s.graduated).length ?? 0
+  const viewStudents = useMemo(
+    () => students?.filter((s) => !!s.graduated === showGraduates) ?? [],
+    [students, showGraduates]
+  )
 
   const filteredStudents = useMemo(() => {
-    if (!students) return []
-
     // Build class name lookup for sorting
     const classMap = new Map<string, string>()
     classes?.forEach((c) => classMap.set(c.id, c.name))
 
     // Filter by search
     const filtered = search.trim()
-      ? students.filter((s) => {
+      ? viewStudents.filter((s) => {
           const q = search.toLowerCase()
           return s.name.toLowerCase().includes(q) || s.email.toLowerCase().includes(q)
         })
-      : students
+      : viewStudents
+
+    if (showGraduates) {
+      // Newest graduation year first, then by name
+      return [...filtered].sort(
+        (a, b) => (b.graduationYear ?? 0) - (a.graduationYear ?? 0) || a.name.localeCompare(b.name, 'ru')
+      )
+    }
 
     // Sort: by class name first, then by student name
     return [...filtered].sort((a, b) => {
@@ -55,23 +69,29 @@ export function StudentsPage() {
       if (clsCmp !== 0) return clsCmp
       return a.name.localeCompare(b.name, 'ru')
     })
-  }, [students, classes, search])
+  }, [viewStudents, classes, search, showGraduates])
 
-  // Group sorted students by class for rendering with headers
+  // Group sorted students by class (or graduation year) for rendering with headers
   const studentGroups = useMemo(() => {
-    const groups: { classId: string; className: string; students: typeof filteredStudents }[] = []
+    const groups: { key: string; title: string; students: typeof filteredStudents }[] = []
     for (const student of filteredStudents) {
-      const cid = student.classId ?? ''
+      const key = showGraduates ? `grad-${student.graduationYear ?? 0}` : (student.classId ?? '')
       const last = groups[groups.length - 1]
-      if (last && last.classId === cid) {
+      if (last && last.key === key) {
         last.students.push(student)
       } else {
-        const className = cid ? (classes?.find((c) => c.id === cid)?.name ?? '—') : 'Сыныпсыз'
-        groups.push({ classId: cid, className, students: [student] })
+        const title = showGraduates
+          ? student.graduationYear
+            ? `${formatAcademicYear(student.graduationYear - 1)} түлектері`
+            : 'Түлектер'
+          : key
+            ? (classes?.find((c) => c.id === key)?.name ?? '—')
+            : 'Сыныпсыз'
+        groups.push({ key, title, students: [student] })
       }
     }
     return groups
-  }, [filteredStudents, classes])
+  }, [filteredStudents, classes, showGraduates])
 
   const allVisibleSelected = filteredStudents.length > 0 && filteredStudents.every((s) => selectedIds.has(s.uid))
 
@@ -173,8 +193,19 @@ export function StudentsPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">
-          Оқушылар <Badge variant="info">{students?.length ?? 0}</Badge>
+          {showGraduates ? 'Түлектер' : 'Оқушылар'} <Badge variant="info">{viewStudents.length}</Badge>
         </h1>
+        {(graduatesCount > 0 || showGraduates) && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShowGraduates((v) => !v)
+              setSelectedIds(new Set())
+            }}
+          >
+            {showGraduates ? 'Оқушылар' : `Түлектер (${graduatesCount})`}
+          </Button>
+        )}
       </div>
 
       {/* Search + bulk actions bar */}
@@ -215,11 +246,11 @@ export function StudentsPage() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {studentGroups.map((group) => (
-                <Fragment key={`group-${group.classId || 'none'}`}>
+                <Fragment key={`group-${group.key || 'none'}`}>
                   {/* Class header row */}
                   <tr>
                     <td colSpan={6} className="px-4 py-1.5 bg-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide border-t border-gray-200">
-                      {group.className}
+                      {group.title}
                       <span className="ml-2 font-normal normal-case text-gray-400">{group.students.length} оқ.</span>
                     </td>
                   </tr>
@@ -240,14 +271,18 @@ export function StudentsPage() {
                       <td className="px-4 py-3 text-sm text-gray-900">{student.name}</td>
                       <td className="px-4 py-3 text-sm text-gray-500 font-mono text-xs">{student.email}</td>
                       <td className="px-4 py-3 text-sm text-gray-500 font-mono text-xs">{student.plainPassword ?? '—'}</td>
-                      <td className="px-4 py-3 text-sm text-gray-500">{getClassName(student.classId)}</td>
+                      <td className="px-4 py-3 text-sm text-gray-500">
+                        {student.graduated ? 'Түлек' : getClassName(student.classId)}
+                      </td>
                       <td className="px-4 py-3 text-right flex items-center justify-end gap-3">
-                        <button
-                          onClick={() => openEditModal(student)}
-                          className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
-                        >
-                          Өңдеу
-                        </button>
+                        {!student.graduated && (
+                          <button
+                            onClick={() => openEditModal(student)}
+                            className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
+                          >
+                            Өңдеу
+                          </button>
+                        )}
                         <button
                           onClick={() => {
                             setSelectedIds(new Set([student.uid]))
@@ -267,7 +302,7 @@ export function StudentsPage() {
         </div>
       ) : (
         <p className="text-gray-500 text-center py-8">
-          {search ? 'Ештеңе табылмады' : 'Оқушылар әлі жоқ'}
+          {search ? 'Ештеңе табылмады' : showGraduates ? 'Түлектер жоқ' : 'Оқушылар әлі жоқ'}
         </p>
       )}
 
@@ -283,7 +318,7 @@ export function StudentsPage() {
               className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="">Сыныпсыз</option>
-              {classes?.map((cls) => (
+              {classes?.filter(isActiveClass).map((cls) => (
                 <option key={cls.id} value={cls.id}>{cls.name}</option>
               ))}
             </select>

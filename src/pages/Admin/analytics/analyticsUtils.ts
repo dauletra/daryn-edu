@@ -1,5 +1,6 @@
 import type { TestResult, Class, StudentUser, ClassLevel } from '@/types'
 import { getGrade } from '@/utils/scoreUtils'
+import { studentsOfClasses } from '@/utils/academicYear'
 
 export interface ClassRow {
   classId: string
@@ -58,7 +59,8 @@ export function groupByClass(
     .map((cls) => {
       const classResults = results.filter((r) => r.classId === cls.id)
       if (classResults.length === 0) return null
-      const enrolledStudents = students.filter((s) => s.classId === cls.id).length
+      // By the class roster: stays correct for archived classes of past years
+      const enrolledStudents = studentsOfClasses([cls], students).length
       const uniqueStudents = new Set(classResults.map((r) => r.studentId)).size
 
       return {

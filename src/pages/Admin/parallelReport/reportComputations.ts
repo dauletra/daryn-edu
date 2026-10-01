@@ -1,5 +1,6 @@
 import type { TestResult, Class, StudentUser, ClassLevel } from '@/types'
 import { getGrade } from '@/utils/scoreUtils'
+import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 import type {
   ReportPayload,
   ReportClassStat,
@@ -54,7 +55,8 @@ function computeByClass(
     .map((cls): ReportClassStat | null => {
       const classResults = results.filter((r) => r.classId === cls.id)
       if (classResults.length === 0) return null
-      const studentsTotal = students.filter((s) => s.classId === cls.id).length
+      // By the class roster: stays correct for archived classes of past years
+      const studentsTotal = studentsOfClasses([cls], students).length
       const studentsTook = new Set(classResults.map((r) => r.studentId)).size
       return {
         className: cls.name,
@@ -196,16 +198,18 @@ interface ComputeParallelInput {
   bankTitle: string
   period: string
   classLevel: ClassLevel
+  /** Academic year of the bank: picks that year's classes (archived ones for past years). */
+  academicYear: number
   results: TestResult[]
   classes: Class[]
   students: StudentUser[]
 }
 
 export function computeParallelReport(input: ComputeParallelInput): ReportPayload {
-  const classesInLevel = input.classes.filter((c) => c.classLevel === input.classLevel)
-  const studentsInLevel = input.students.filter(
-    (s) => s.classId && classesInLevel.some((c) => c.id === s.classId)
+  const classesInLevel = classesOfYear(input.classes, input.academicYear).filter(
+    (c) => c.classLevel === input.classLevel
   )
+  const studentsInLevel = studentsOfClasses(classesInLevel, input.students)
   return {
     scope: 'parallel',
     bankTitle: input.bankTitle,
@@ -222,6 +226,8 @@ export function computeParallelReport(input: ComputeParallelInput): ReportPayloa
 interface ComputeBankInput {
   bankTitle: string
   period: string
+  /** Academic year of the bank: picks that year's classes (archived ones for past years). */
+  academicYear: number
   results: TestResult[]
   classes: Class[]
   students: StudentUser[]
@@ -237,6 +243,8 @@ export interface BankReportPayload extends ReportPayload {
 }
 
 export function computeBankReport(input: ComputeBankInput): BankReportPayload {
+  const classes = classesOfYear(input.classes, input.academicYear)
+  const students = studentsOfClasses(classes, input.students)
   const levels: ClassLevel[] = [7, 8, 9, 10, 11]
   const byParallel = levels
     .map((level) => {
@@ -255,11 +263,11 @@ export function computeBankReport(input: ComputeBankInput): BankReportPayload {
     scope: 'bank',
     bankTitle: input.bankTitle,
     period: input.period,
-    overall: computeOverall(input.results, input.students),
-    byClass: computeByClass(input.results, input.classes, input.students),
+    overall: computeOverall(input.results, students),
+    byClass: computeByClass(input.results, classes, students),
     bySubject: computeBySubject(input.results),
-    byClassSubject: computeByClassSubject(input.results, input.classes),
-    byStudent: computeByStudent(input.results, input.students, input.classes),
+    byClassSubject: computeByClassSubject(input.results, classes),
+    byStudent: computeByStudent(input.results, students, classes),
     byParallel,
   }
 }

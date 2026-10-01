@@ -41,6 +41,9 @@ export function LoginPage() {
         setError('Қате email немесе құпиясөз')
       } else if (message.includes('auth/too-many-requests')) {
         setError('Тым көп әрекет. Кейінірек көріңіз')
+      } else if (message.includes('auth/user-disabled')) {
+        // Graduates and blocked accounts
+        setError('Бұл аккаунт өшірілген. Әкімшіге хабарласыңыз')
       } else {
         setError(message)
       }

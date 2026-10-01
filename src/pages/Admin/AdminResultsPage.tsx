@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { getGrade, getScoreColor, getGradeColor } from '@/utils/scoreUtils'
 import { formatDuration } from '@/utils/timeUtils'
+import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 import type { TestResult, AppUser } from '@/types'
 
 export function AdminResultsPage() {
@@ -85,11 +86,20 @@ export function AdminResultsPage() {
       .sort((a, b) => a.subjectName.localeCompare(b.subjectName))
   }, [classResults, filterClassId])
 
-  // Students belonging to the selected class
+  // Students of the selected class by its roster (frozen for archived classes)
   const classStudents = useMemo(() => {
-    if (!students || !filterClassId) return []
-    return students.filter((s) => s.classId === filterClassId)
-  }, [students, filterClassId])
+    if (!students || !selectedClass) return []
+    return studentsOfClasses([selectedClass], students)
+  }, [students, selectedClass])
+
+  // Classes of the selected bank's academic year
+  const bankYearClasses = useMemo(
+    () =>
+      classesOfYear(classes ?? [], selectedBank?.academicYear).sort(
+        (a, b) => (a.classLevel ?? 99) - (b.classLevel ?? 99) || a.name.localeCompare(b.name)
+      ),
+    [classes, selectedBank?.academicYear]
+  )
 
   if (loadingBanks || loadingClasses || loadingStudents) return <LoadingSpinner />
 
@@ -109,7 +119,7 @@ export function AdminResultsPage() {
               className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
             >
               <option value="">Сыныпты таңдаңыз</option>
-              {classes?.map((c) => (
+              {bankYearClasses.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>

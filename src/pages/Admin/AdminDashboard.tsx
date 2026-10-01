@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getUsers, getClasses, getTests } from '@/services/db'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { isActiveClass } from '@/utils/academicYear'
 
 export function AdminDashboard() {
   const { data: moderators, loading: l1 } = useFirestoreQuery(() => getUsers('moderator'))
@@ -13,8 +14,8 @@ export function AdminDashboard() {
 
   const cards = [
     { label: 'Модераторлар', count: moderators?.length ?? 0, to: '/admin/moderators', color: 'bg-blue-50 text-blue-700' },
-    { label: 'Оқушылар', count: students?.length ?? 0, to: '/admin/students', color: 'bg-green-50 text-green-700' },
-    { label: 'Сыныптар', count: classes?.length ?? 0, to: '/admin/classes', color: 'bg-purple-50 text-purple-700' },
+    { label: 'Оқушылар', count: students?.filter((s) => !s.graduated).length ?? 0, to: '/admin/students', color: 'bg-green-50 text-green-700' },
+    { label: 'Сыныптар', count: classes?.filter(isActiveClass).length ?? 0, to: '/admin/classes', color: 'bg-purple-50 text-purple-700' },
     { label: 'Тесттер', count: tests?.length ?? 0, to: '/admin/tests', color: 'bg-orange-50 text-orange-700' },
   ]
 
