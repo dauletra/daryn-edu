@@ -104,6 +104,8 @@ export interface Test {
   allowPeriodicTable?: boolean
   allowSolubilityTable?: boolean
   allowActivitySeries?: boolean
+  /** Source test ID when the test was copied from another bank. */
+  copiedFrom?: string
   createdAt: Timestamp | Date
 }
 

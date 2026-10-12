@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestBank, getTestsByBank, getUsers, updateTest, deleteTest } from '@/services/db'
+import { getTestBank, getTestBanks, getTestsByBank, getUsers, updateTest, deleteTest } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { formatTestTitle } from '@/utils/testTitle'
 import { Badge } from '@/components/ui/Badge'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type { Test } from '@/types'
+import { CopyTestsModal } from './CopyTestsModal'
 
 export function TestBankDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -22,11 +23,14 @@ export function TestBankDetailPage() {
     [id]
   )
   const { data: moderators, loading: loadingModerators } = useFirestoreQuery(() => getUsers('moderator'))
+  const { data: banks, loading: loadingBanks } = useFirestoreQuery(() => getTestBanks())
 
   const [submitting, setSubmitting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [copyTests, setCopyTests] = useState<Test[]>([])
 
-  if (loadingBank || loadingTests || loadingModerators) return <LoadingSpinner />
+  if (loadingBank || loadingTests || loadingModerators || loadingBanks) return <LoadingSpinner />
 
   if (!bank) {
     return (
@@ -72,6 +76,21 @@ export function TestBankDetailPage() {
     }
   }
 
+  const toggleSelected = (testId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(testId)) next.delete(testId)
+      else next.add(testId)
+      return next
+    })
+  }
+
+  const allSelected = !!tests && tests.length > 0 && tests.every((t) => selectedIds.has(t.id))
+  const toggleAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(tests?.map((t) => t.id)))
+  }
+  const selectedTests = tests?.filter((t) => selectedIds.has(t.id)) ?? []
+
   const publishedCount = tests?.filter((t) => t.published).length ?? 0
   const draftCount = (tests?.length ?? 0) - publishedCount
 
@@ -100,8 +119,15 @@ export function TestBankDetailPage() {
         </div>
       </div>
 
-      <div className="text-sm text-gray-500 mb-4">
-        {bank.quarter} тоқсан, {bank.academicYear} ж.
+      <div className="flex items-center justify-between mb-4">
+        <div className="text-sm text-gray-500">
+          {bank.quarter} тоқсан, {bank.academicYear} ж.
+        </div>
+        {selectedTests.length > 0 && (
+          <Button onClick={() => setCopyTests(selectedTests)}>
+            Басқа банкке көшіру ({selectedTests.length})
+          </Button>
+        )}
       </div>
 
       {tests && tests.length > 0 ? (
@@ -109,6 +135,15 @@ export function TestBankDetailPage() {
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    aria-label="Барлығын таңдау"
+                    className="cursor-pointer"
+                  />
+                </th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Атауы</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Пән</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Автор</th>
@@ -120,6 +155,15 @@ export function TestBankDetailPage() {
             <tbody className="divide-y divide-gray-100">
               {tests.map((test) => (
                 <tr key={test.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(test.id)}
+                      onChange={() => toggleSelected(test.id)}
+                      aria-label="Тестті таңдау"
+                      className="cursor-pointer"
+                    />
+                  </td>
                   <td className="px-4 py-3 text-sm text-gray-900">{formatTestTitle(test)}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{test.subject}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{getCreatorName(test.createdBy)}</td>
@@ -137,6 +181,12 @@ export function TestBankDetailPage() {
                       >
                         Қарау
                       </Link>
+                      <button
+                        onClick={() => setCopyTests([test])}
+                        className="text-sm text-gray-600 hover:text-gray-800 cursor-pointer"
+                      >
+                        Көшіру
+                      </button>
                       <button
                         onClick={() => void handlePublishToggle(test)}
                         disabled={submitting}
@@ -161,6 +211,16 @@ export function TestBankDetailPage() {
       ) : (
         <p className="text-gray-500 text-center py-8">Бұл банкте тесттер әлі жоқ</p>
       )}
+
+      <CopyTestsModal
+        tests={copyTests}
+        banks={banks ?? []}
+        onClose={() => setCopyTests([])}
+        onCopied={() => {
+          setCopyTests([])
+          setSelectedIds(new Set())
+        }}
+      />
 
       <Modal isOpen={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Тестті жою керек пе?">
         <p className="text-sm text-gray-600 mb-4">

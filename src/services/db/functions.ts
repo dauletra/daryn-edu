@@ -107,6 +107,26 @@ export async function promoteAcademicYearFn(
   return result.data
 }
 
+// ---- Copy tests to another bank (admin only) ----
+
+export interface CopyTestsResponse {
+  copied: number
+  /** Copies that got the next free variant number because the original one was taken. */
+  renumbered: number
+  /** IDs of source tests that failed to copy. */
+  failed: string[]
+}
+
+const copyTestsCallable = httpsCallable<
+  { testIds: string[]; targetBankId: string },
+  CopyTestsResponse
+>(functions, 'copyTests', { timeout: 120000 })
+
+export async function copyTestsFn(testIds: string[], targetBankId: string): Promise<CopyTestsResponse> {
+  const result = await copyTestsCallable({ testIds, targetBankId })
+  return result.data
+}
+
 // ---- AI settings (admin only) ----
 
 export interface AiSettings {

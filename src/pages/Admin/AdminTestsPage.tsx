@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type { Test } from '@/types'
+import { CopyTestsModal } from './CopyTestsModal'
 
 export function AdminTestsPage() {
   const { data: tests, loading: loadingTests, refetch } = useFirestoreQuery(() => getTests())
@@ -19,6 +20,8 @@ export function AdminTestsPage() {
   const [filterBankId, setFilterBankId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [copyTests, setCopyTests] = useState<Test[]>([])
 
   const filteredTests = useMemo(() => {
     if (!tests) return []
@@ -37,6 +40,22 @@ export function AdminTestsPage() {
     const bank = testBanks?.find((b) => b.id === bankId)
     return bank?.name ?? '—'
   }
+
+  const toggleSelected = (testId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(testId)) next.delete(testId)
+      else next.add(testId)
+      return next
+    })
+  }
+
+  const allSelected = filteredTests.length > 0 && filteredTests.every((t) => selectedIds.has(t.id))
+  const toggleAll = () => {
+    setSelectedIds(allSelected ? new Set() : new Set(filteredTests.map((t) => t.id)))
+  }
+  // Only tests visible under the current filter count as selected
+  const selectedTests = filteredTests.filter((t) => selectedIds.has(t.id))
 
   const handlePublishToggle = async (test: Test) => {
     setSubmitting(true)
@@ -71,6 +90,11 @@ export function AdminTestsPage() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Тесттер</h1>
         <div className="flex items-center gap-2">
+          {selectedTests.length > 0 && (
+            <Button onClick={() => setCopyTests(selectedTests)} className="mr-2">
+              Басқа банкке көшіру ({selectedTests.length})
+            </Button>
+          )}
           <label className="text-sm text-gray-600">Банк:</label>
           <select
             value={filterBankId}
@@ -90,6 +114,15 @@ export function AdminTestsPage() {
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    aria-label="Барлығын таңдау"
+                    className="cursor-pointer"
+                  />
+                </th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Атауы</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Банк</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Пән</th>
@@ -102,6 +135,15 @@ export function AdminTestsPage() {
             <tbody className="divide-y divide-gray-100">
               {filteredTests.map((test) => (
                 <tr key={test.id} className="hover:bg-gray-50">
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(test.id)}
+                      onChange={() => toggleSelected(test.id)}
+                      aria-label="Тестті таңдау"
+                      className="cursor-pointer"
+                    />
+                  </td>
                   <td className="px-4 py-3 text-sm text-gray-900">{formatTestTitle(test)}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{test.testBankId ? getBankName(test.testBankId) : '—'}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{test.subject}</td>
@@ -127,6 +169,12 @@ export function AdminTestsPage() {
                         {test.published ? 'Параметрлер' : 'Өңдеу'}
                       </Link>
                       <button
+                        onClick={() => setCopyTests([test])}
+                        className="text-sm text-gray-600 hover:text-gray-800 cursor-pointer"
+                      >
+                        Көшіру
+                      </button>
+                      <button
                         onClick={() => void handlePublishToggle(test)}
                         disabled={submitting}
                         className="text-sm text-indigo-600 hover:text-indigo-800 disabled:opacity-40 cursor-pointer"
@@ -150,6 +198,17 @@ export function AdminTestsPage() {
       ) : (
         <p className="text-gray-500">Тесттер әлі жоқ</p>
       )}
+
+      <CopyTestsModal
+        tests={copyTests}
+        banks={testBanks ?? []}
+        onClose={() => setCopyTests([])}
+        onCopied={() => {
+          setCopyTests([])
+          setSelectedIds(new Set())
+          refetch()
+        }}
+      />
 
       <Modal isOpen={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Тестті жою керек пе?">
         <p className="text-sm text-gray-600 mb-4">
