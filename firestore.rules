@@ -6,16 +6,23 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // get() of the same document is cached within a request — one read in total
+    function currentUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function getUserRole() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+      return currentUser().role;
     }
 
     function isAdmin() {
       return isAuth() && getUserRole() == 'admin';
     }
 
+    // A moderator blocked by admin (disabled: true) loses all moderator rights
     function isModerator() {
-      return isAuth() && getUserRole() == 'moderator';
+      return isAuth() && getUserRole() == 'moderator'
+        && currentUser().get('disabled', false) != true;
     }
 
     function isStudent() {
@@ -25,8 +32,11 @@ service cloud.firestore {
     // Users collection
     match /users/{userId} {
       allow read: if isAuth() && (request.auth.uid == userId || isAdmin() || isModerator());
-      allow create: if isAdmin() || isModerator();
-      allow update: if isAdmin() || isModerator();
+      // Moderators manage students only: no role changes, no access to admin/moderator docs
+      allow create: if isAdmin() || (isModerator() && request.resource.data.role == 'student');
+      allow update: if isAdmin() || (isModerator()
+        && resource.data.role == 'student'
+        && request.resource.data.role == 'student');
       allow delete: if isAdmin() || (isModerator() && resource.data.role == 'student');
     }
 
@@ -63,14 +73,15 @@ service cloud.firestore {
       match /questions/{questionId} {
         allow read: if isModerator() || isAdmin()
           || get(/databases/$(database)/documents/tests/$(testId)).data.shareToken != null;
-        allow create, update, delete: if (isModerator() || isAdmin())
-          && get(/databases/$(database)/documents/tests/$(testId)).data.createdBy == request.auth.uid;
+        allow create, update, delete: if isAdmin() || (isModerator()
+          && get(/databases/$(database)/documents/tests/$(testId)).data.createdBy == request.auth.uid);
       }
     }
 
     // Results collection
     // Create/complete handled by Cloud Functions (admin SDK)
-    // Students can only update 'answers' field for auto-save (no score/status tampering)
+    // Students can only update the 'answers' field for auto-save
+    // (no score/status tampering, no wiping the anti-cheating 'events' log)
     match /results/{resultId} {
       allow read: if isAuth() && (
         resource == null
@@ -82,8 +93,7 @@ service cloud.firestore {
       allow update: if isStudent()
         && resource.data.studentId == request.auth.uid
         && resource.data.status == 'in_progress'
-        && !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['status', 'score', 'correctCount', 'wrongQuestionIds', 'submittedAt', 'startedAt', 'questionIds', 'testId', 'studentId', 'classId', 'optionsMap', 'shuffledQuestions']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers']);
       allow delete: if isModerator() || isAdmin();
     }
 
