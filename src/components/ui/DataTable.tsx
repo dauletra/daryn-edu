@@ -106,7 +106,8 @@ export function DataTable<T>({
           <li
             key={rowKey(row)}
             onClick={onRowClick ? () => onRowClick(row) : undefined}
-            className={`rounded-xl bg-white p-4 shadow-sm ${onRowClick ? 'cursor-pointer active:bg-gray-50' : ''} ${rowClassName?.(row) ?? ''}`}
+            // Рамка — чтобы карточка читалась и внутри белых секций, а не только на сером фоне
+            className={`rounded-xl border border-gray-100 bg-white p-4 shadow-sm ${onRowClick ? 'cursor-pointer active:bg-gray-50' : ''} ${rowClassName?.(row) ?? ''}`}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1 font-medium text-gray-900 break-words">{primary.cell(row)}</div>

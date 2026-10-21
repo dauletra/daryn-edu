@@ -10,6 +10,8 @@ export interface NavItem {
   label: string
   /** When true, NavLink uses `end` prop (exact match for index routes). */
   end?: boolean
+  /** Другие пути этого раздела (нет в меню) — для заголовка верхней панели. */
+  aliases?: string[]
 }
 
 export interface NavGroup {
@@ -39,12 +41,14 @@ const disabledNavClass =
 /** Название текущего раздела для верхней панели — по самому длинному совпадению пути. */
 function useSectionTitle(nav: NavGroup[]) {
   const { pathname } = useLocation()
-  let best: NavItem | undefined
+  let best: { label: string; length: number } | undefined
   for (const item of nav.flatMap((g) => g.items)) {
-    const match = item.end
-      ? pathname === item.to || pathname === `${item.to}/`
-      : pathname === item.to || pathname.startsWith(`${item.to}/`)
-    if (match && (!best || item.to.length > best.to.length)) best = item
+    for (const to of [item.to, ...(item.aliases ?? [])]) {
+      const match = item.end && to === item.to
+        ? pathname === to || pathname === `${to}/`
+        : pathname === to || pathname.startsWith(`${to}/`)
+      if (match && (!best || to.length > best.length)) best = { label: item.label, length: to.length }
+    }
   }
   return best?.label ?? BRAND
 }

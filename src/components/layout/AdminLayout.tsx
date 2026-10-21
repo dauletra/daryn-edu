@@ -17,7 +17,7 @@ const ADMIN_NAV: NavGroup[] = [
   {
     title: 'Тестілеу',
     items: [
-      { to: '/admin/test-banks', label: 'Тест банктары' },
+      { to: '/admin/test-banks', label: 'Тест банктары', aliases: ['/admin/tests'] },
       { to: '/admin/results', label: 'Нәтижелер' },
       { to: '/admin/analytics', label: 'Аналитика' },
       { to: '/admin/report', label: 'Анықтама' },
