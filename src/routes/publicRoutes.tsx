@@ -6,7 +6,7 @@ const LoginPage = lazy(() => import('@/pages/Login/LoginPage').then((m) => ({ de
 const OpenTestPage = lazy(() => import('@/pages/public/OpenTestPage').then((m) => ({ default: m.OpenTestPage })))
 
 const fallback = (
-  <div className="flex items-center justify-center h-screen">
+  <div className="flex items-center justify-center h-dvh">
     <LoadingSpinner />
   </div>
 )

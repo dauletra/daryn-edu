@@ -18,7 +18,7 @@ export function MathText({ text, className }: MathTextProps) {
 
   return (
     <span
-      className={className}
+      className={className ? `math-text ${className}` : 'math-text'}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

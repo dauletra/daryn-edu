@@ -538,7 +538,7 @@ export function TestTakingPage() {
 
     return (
       <div
-        className="min-h-screen bg-gray-50"
+        className="min-h-dvh bg-gray-50"
         onCopy={(e) => { e.preventDefault(); logEvent('copy_attempt') }}
         onCut={(e) => { e.preventDefault(); logEvent('copy_attempt') }}
         onPaste={(e) => { e.preventDefault(); logEvent('paste_attempt') }}

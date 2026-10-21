@@ -1,0 +1,179 @@
+import { useCallback, useState, type ReactNode } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '@/hooks/useAuth'
+import { useEscapeKey, useScrollLock } from '@/hooks/useOverlay'
+import { IconButton } from '@/components/ui/IconButton'
+import { CloseIcon, LogoutIcon, MenuIcon } from '@/components/ui/icons'
+
+export interface NavItem {
+  to: string
+  label: string
+  /** When true, NavLink uses `end` prop (exact match for index routes). */
+  end?: boolean
+}
+
+export interface NavGroup {
+  title?: string
+  items: NavItem[]
+}
+
+interface AppShellProps {
+  nav: NavGroup[]
+  roleLabel: string
+  /** Полоса над контентом (например, выбор тест-банка). */
+  topSlot?: ReactNode
+  /** Блокирует навигацию (ученик во время теста). */
+  navDisabled?: boolean
+}
+
+const BRAND = 'Daryn Edu'
+
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  `flex items-center px-3 py-2 pointer-coarse:py-3 rounded-lg text-sm transition-colors ${
+    isActive ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-700 hover:bg-gray-100'
+  }`
+
+const disabledNavClass =
+  'flex items-center px-3 py-2 pointer-coarse:py-3 rounded-lg text-sm text-gray-300 cursor-not-allowed select-none'
+
+/** Название текущего раздела для верхней панели — по самому длинному совпадению пути. */
+function useSectionTitle(nav: NavGroup[]) {
+  const { pathname } = useLocation()
+  let best: NavItem | undefined
+  for (const item of nav.flatMap((g) => g.items)) {
+    const match = item.end
+      ? pathname === item.to || pathname === `${item.to}/`
+      : pathname === item.to || pathname.startsWith(`${item.to}/`)
+    if (match && (!best || item.to.length > best.to.length)) best = item
+  }
+  return best?.label ?? BRAND
+}
+
+interface SidebarProps {
+  nav: NavGroup[]
+  roleLabel: string
+  navDisabled?: boolean
+  onNavigate?: () => void
+  onClose?: () => void
+}
+
+function Sidebar({ nav, roleLabel, navDisabled, onNavigate, onClose }: SidebarProps) {
+  const { user, signOut } = useAuth()
+
+  return (
+    <>
+      <div className="flex items-start gap-2 p-4 border-b border-line">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg font-bold text-gray-900">{BRAND}</h2>
+          <p className="text-sm text-gray-500 truncate">{user?.name}</p>
+          <p className="text-xs text-gray-400">{roleLabel}</p>
+        </div>
+        {onClose && (
+          <IconButton label="Мәзірді жабу" onClick={onClose} className="-mr-2 -mt-1">
+            <CloseIcon />
+          </IconButton>
+        )}
+      </div>
+
+      <nav className="flex-1 overflow-y-auto p-3 flex flex-col gap-4">
+        {nav.map((group, i) => (
+          <div key={group.title ?? i} className="flex flex-col gap-0.5">
+            {group.title && (
+              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+                {group.title}
+              </p>
+            )}
+            {group.items.map((item) =>
+              navDisabled ? (
+                <span key={item.to} className={disabledNavClass} aria-disabled="true">
+                  {item.label}
+                </span>
+              ) : (
+                <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass} onClick={onNavigate}>
+                  {item.label}
+                </NavLink>
+              ),
+            )}
+          </div>
+        ))}
+      </nav>
+
+      <div className="p-3 border-t border-line">
+        <button
+          onClick={signOut}
+          className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:py-3 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors cursor-pointer"
+        >
+          <LogoutIcon className="size-4" />
+          Шығу
+        </button>
+      </div>
+    </>
+  )
+}
+
+/**
+ * Общая оболочка для всех ролей.
+ * ≥ lg — постоянный сайдбар; < lg — верхняя панель + выдвижное меню.
+ */
+export function AppShell({ nav, roleLabel, topSlot, navDisabled }: AppShellProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [])
+  const title = useSectionTitle(nav)
+
+  useEscapeKey(drawerOpen, closeDrawer)
+  useScrollLock(drawerOpen)
+
+  return (
+    <div className="flex h-dvh bg-canvas pl-safe pr-safe">
+      {/* Десктоп: постоянный сайдбар */}
+      <aside className="hidden lg:flex w-sidebar shrink-0 flex-col bg-surface border-r border-line">
+        <Sidebar nav={nav} roleLabel={roleLabel} navDisabled={navDisabled} />
+      </aside>
+
+      {/* Мобильный/планшет: выдвижное меню */}
+      <div
+        className={`lg:hidden fixed inset-0 z-40 ${drawerOpen ? '' : 'pointer-events-none'}`}
+        inert={!drawerOpen}
+      >
+        <div
+          className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${drawerOpen ? 'opacity-100' : 'opacity-0'}`}
+          onClick={closeDrawer}
+        />
+        <aside
+          role="dialog"
+          aria-modal="true"
+          aria-label="Мәзір"
+          className={`absolute inset-y-0 left-0 w-[min(18rem,85vw)] flex flex-col bg-surface shadow-xl pt-safe pb-safe pl-safe transition-transform duration-200 ease-out ${
+            drawerOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          <Sidebar
+            nav={nav}
+            roleLabel={roleLabel}
+            navDisabled={navDisabled}
+            onNavigate={closeDrawer}
+            onClose={closeDrawer}
+          />
+        </aside>
+      </div>
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="lg:hidden shrink-0 bg-surface border-b border-line pt-safe">
+          <div className="h-topbar flex items-center gap-1 px-2">
+            <IconButton label="Мәзірді ашу" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
+              <MenuIcon />
+            </IconButton>
+            <span className="min-w-0 truncate font-semibold text-gray-900">{title}</span>
+          </div>
+        </header>
+
+        <main className="flex-1 min-h-0 overflow-auto flex flex-col pb-safe">
+          {topSlot}
+          <div className="flex-1 p-4 sm:p-6">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}

@@ -9,7 +9,7 @@ const StudentTestsPage = lazy(() => import('@/pages/Student/StudentTestsPage').t
 const TestTakingPage = lazy(() => import('@/pages/Student/TestTakingPage').then((m) => ({ default: m.TestTakingPage })))
 
 const fallback = (
-  <div className="flex items-center justify-center h-screen">
+  <div className="flex items-center justify-center h-dvh">
     <LoadingSpinner />
   </div>
 )

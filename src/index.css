@@ -1,5 +1,79 @@
 @import "tailwindcss";
 
+/*
+ * Дизайн-токены. Брейкпоинты — стандартные Tailwind:
+ * < sm (640) — телефон, md (768) — планшет, lg (1024) — десктоп с сайдбаром.
+ */
+@theme {
+  /* Основной цвет — алиас на blue, чтобы новые компоненты не хардкодили палитру */
+  --color-brand-50: var(--color-blue-50);
+  --color-brand-100: var(--color-blue-100);
+  --color-brand-500: var(--color-blue-500);
+  --color-brand-600: var(--color-blue-600);
+  --color-brand-700: var(--color-blue-700);
+
+  /* Поверхности */
+  --color-surface: var(--color-white);
+  --color-canvas: var(--color-gray-50);
+  --color-line: var(--color-gray-200);
+
+  /* Размеры оболочки */
+  --spacing-sidebar: 16rem;
+  --spacing-topbar: 3.5rem;
+  /* Минимальная зона касания (WCAG / Apple HIG) */
+  --spacing-touch: 2.75rem;
+
+  --radius-card: 0.75rem;
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sheet: 0 -8px 24px -4px rgb(0 0 0 / 0.12);
+}
+
+/* Отступы под вырез/жестовую панель (работают с viewport-fit=cover) */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pl-safe {
+  padding-left: env(safe-area-inset-left);
+}
+@utility pr-safe {
+  padding-right: env(safe-area-inset-right);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    background-color: var(--color-canvas);
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* iOS зумит страницу при фокусе на поле со шрифтом < 16px */
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+}
+
+/* MathText: длинный текст переносится, блочные формулы прокручиваются, а не вылезают за экран */
+.math-text {
+  overflow-wrap: anywhere;
+}
+.math-text .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+.math-text .katex {
+  overflow-wrap: normal;
+}
+
 /* Печать справки: убираем сайдбар/шапку, раскрываем содержимое */
 .print-only {
   display: none;

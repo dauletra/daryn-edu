@@ -13,7 +13,7 @@ export function LoginPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-screen bg-gray-50">
+      <div className="flex items-center justify-center h-dvh bg-gray-50">
         <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
       </div>
     )
@@ -53,9 +53,9 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex items-center justify-center h-screen bg-gray-50">
-      <div className="w-full max-w-sm p-8 bg-white rounded-xl shadow-md">
-        <h1 className="text-2xl font-bold text-center text-gray-900 mb-6">EduCore</h1>
+    <div className="flex items-center justify-center min-h-dvh px-4 py-8 bg-gray-50">
+      <div className="w-full max-w-sm p-6 sm:p-8 bg-white rounded-xl shadow-md">
+        <h1 className="text-2xl font-bold text-center text-gray-900 mb-6">Daryn Edu</h1>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <Input
             label="Email"

@@ -81,15 +81,18 @@ export function ReportHomePage() {
       )}
 
       {selectedIds.size >= 2 && (
-        <div className="fixed bottom-0 left-64 right-0 bg-white border-t border-gray-200 shadow-lg px-6 py-3 flex items-center justify-between gap-4">
+        <div className="fixed bottom-0 right-0 left-0 lg:left-sidebar z-30 bg-white border-t border-gray-200 shadow-sheet px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="text-sm text-gray-700">
             <span className="font-semibold">{selectedIds.size}</span> банк таңдалды
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <Button variant="secondary" onClick={() => setSelectedIds(new Set())}>
               Тазалау
             </Button>
-            <Button onClick={goCompare}>Салыстырмалы анықтама жасау</Button>
+            <Button onClick={goCompare} className="flex-1 sm:flex-none">
+              <span className="sm:hidden">Салыстыру</span>
+              <span className="hidden sm:inline">Салыстырмалы анықтама жасау</span>
+            </Button>
           </div>
         </div>
       )}

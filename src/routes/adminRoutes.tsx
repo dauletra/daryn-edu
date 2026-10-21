@@ -24,7 +24,7 @@ const AiSettingsPage = lazy(() => import('@/pages/Admin/AiSettingsPage').then((m
 const AcademicYearPage = lazy(() => import('@/pages/Admin/AcademicYearPage').then((m) => ({ default: m.AcademicYearPage })))
 
 const fallback = (
-  <div className="flex items-center justify-center h-screen">
+  <div className="flex items-center justify-center h-dvh">
     <LoadingSpinner />
   </div>
 )

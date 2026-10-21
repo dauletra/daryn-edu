@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children
 
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-gray-50">
+      <div className="min-h-dvh flex items-center justify-center p-6 bg-gray-50">
         <div className="max-w-md w-full bg-white rounded-xl shadow p-6 text-center">
           <h1 className="text-xl font-bold text-gray-900 mb-2">Қате орын алды</h1>
           <p className="text-sm text-gray-600 mb-4">
