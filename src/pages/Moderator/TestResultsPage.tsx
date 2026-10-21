@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getTest, getResultsByTest, getUsers, getQuestionsByIds, resetStudentTestAccess, markStudentAbsence, getAbsencesByTest } from '@/services/db'
 import { useAuth } from '@/hooks/useAuth'
@@ -11,6 +11,10 @@ import { formatDuration } from '@/utils/timeUtils'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { MathText } from '@/components/ui/MathText'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
+import { StatGrid, StatCard } from '@/components/ui/StatGrid'
+import { ActionMenu } from '@/components/ui/ActionMenu'
 import { TestViolations } from '@/components/feedback/TestViolations'
 import type { TestResult, Question } from '@/types'
 
@@ -119,34 +123,39 @@ export function TestResultsPage() {
   if (loadingTest || loadingResults || loadingStudents) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
 
+  const filterSelectClass =
+    'flex-1 sm:flex-none min-w-0 px-2 py-1.5 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white'
+
   return (
     <div>
-      <Link to="/moderator/tests" className="text-sm text-blue-600 hover:text-blue-800">
-        &larr; Тесттерге оралу
-      </Link>
-      <h1 className="text-2xl font-bold text-gray-900 mt-2 mb-2">{test.title}</h1>
-      <p className="text-sm text-gray-500 mb-6">{test.subject}</p>
+      <PageHeader
+        back={{ to: '/moderator/tests', label: 'Тесттерге оралу' }}
+        title={test.title}
+        subtitle={test.subject}
+      />
 
       {/* Filters */}
-      <div className="flex items-center gap-4 mb-6">
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-gray-600">Жыл:</label>
+      <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-6">
+        <div className="flex flex-1 sm:flex-none items-center gap-2">
+          <label htmlFor="results-year" className="text-sm text-gray-600">Жыл:</label>
           <select
+            id="results-year"
             value={filterYear}
             onChange={(e) => setFilterYear(Number(e.target.value))}
-            className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+            className={filterSelectClass}
           >
             {YEARS.map((y) => (
               <option key={y} value={y}>{y}</option>
             ))}
           </select>
         </div>
-        <div className="flex items-center gap-2">
-          <label className="text-sm text-gray-600">Тоқсан:</label>
+        <div className="flex flex-1 sm:flex-none items-center gap-2">
+          <label htmlFor="results-quarter" className="text-sm text-gray-600">Тоқсан:</label>
           <select
+            id="results-quarter"
             value={filterQuarter}
             onChange={(e) => setFilterQuarter(e.target.value)}
-            className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+            className={filterSelectClass}
           >
             <option value="">Барлығы</option>
             {QUARTERS.map((q) => (
@@ -158,174 +167,197 @@ export function TestResultsPage() {
 
       {/* Stats */}
       {stats && (
-        <div className="grid grid-cols-4 gap-4 mb-6">
-          <div className="bg-white rounded-lg p-3 shadow-sm">
-            <div className="text-2xl font-bold text-gray-900">{stats.count}</div>
-            <div className="text-xs text-gray-500">Тапсырды</div>
-          </div>
-          <div className="bg-white rounded-lg p-3 shadow-sm">
-            <div className="text-2xl font-bold text-blue-600">{stats.avg}%</div>
-            <div className="text-xs text-gray-500">Орташа балл</div>
-          </div>
-          <div className="bg-white rounded-lg p-3 shadow-sm">
-            <div className="text-2xl font-bold text-green-600">{stats.max}%</div>
-            <div className="text-xs text-gray-500">Үздік</div>
-          </div>
-          <div className="bg-white rounded-lg p-3 shadow-sm">
-            <div className="text-2xl font-bold text-red-600">{stats.min}%</div>
-            <div className="text-xs text-gray-500">Ең төмен</div>
-          </div>
-        </div>
+        <StatGrid cols={4}>
+          <StatCard label="Тапсырды" value={stats.count} />
+          <StatCard label="Орташа балл" value={`${stats.avg}%`} tone="blue" />
+          <StatCard label="Үздік" value={`${stats.max}%`} tone="green" />
+          <StatCard label="Ең төмен" value={`${stats.min}%`} tone="red" />
+        </StatGrid>
       )}
 
       {/* Absences */}
       {absences && absences.length > 0 && (
         <div className="mb-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-2">Болмағандар</h2>
-          <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="text-left px-4 py-2 text-sm font-medium text-gray-500">Оқушы</th>
-                  <th className="text-left px-4 py-2 text-sm font-medium text-gray-500">Себебі</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {absences.map((a) => (
-                  <tr key={a.id}>
-                    <td className="px-4 py-2 text-sm text-gray-900">{getStudentName(a.studentId)}</td>
-                    <td className="px-4 py-2 text-sm text-gray-500">{a.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            rows={absences}
+            rowKey={(a) => a.id}
+            columns={[
+              { key: 'student', header: 'Оқушы', cell: (a) => getStudentName(a.studentId), primary: true, className: 'text-gray-900' },
+              { key: 'reason', header: 'Себебі', cell: (a) => a.reason, className: 'text-gray-500' },
+            ]}
+          />
         </div>
       )}
 
-      {/* Results table */}
+      {/* Results: ≥ md — сетка 7 колонок, < md — карточка на ученика */}
       {filteredResults.length > 0 ? (
         <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Оқушы</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Тоқсан</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Нәтиже</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Қателер</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Уақыты</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Бұзушылық</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Әрекеттер</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filteredResults.map((result) => (
-                <tr key={result.id}>
-                  <td colSpan={7} className="p-0">
-                    <div
-                      className="px-4 py-3 cursor-pointer hover:bg-gray-50 flex items-center"
-                      onClick={() => handleExpandResult(result)}
-                    >
-                      <div className="flex-1 grid grid-cols-7 gap-4 items-center">
-                        <span className="text-sm text-gray-900">{getStudentName(result.studentId)}</span>
-                        <span className="text-sm text-gray-500">{result.quarter}</span>
-                        <span className="text-sm">
-                          <Badge variant={getScoreVariant(result.score)}>
-                            {result.correctCount} / {getResultTotal(result)} &middot; {result.score}%
-                          </Badge>
-                        </span>
-                        <span className="text-sm text-gray-500">
-                          {result.wrongQuestionIds.length} қате
-                        </span>
-                        <span className="text-sm text-gray-500">
-                          {result.submittedAt && result.startedAt
-                            ? formatDuration(result.startedAt, result.submittedAt)
-                            : '—'}
-                        </span>
-                        <span className="text-sm" onClick={(e) => e.stopPropagation()}>
-                          <TestViolations
-                            events={result.events}
-                            studentName={getStudentName(result.studentId)}
-                            startedAt={result.startedAt}
-                          />
-                        </span>
-                        <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            onClick={() => setConfirmReset({ studentId: result.studentId, studentName: getStudentName(result.studentId) })}
-                            className="text-xs text-orange-600 hover:text-orange-800 cursor-pointer"
-                          >
-                            Қайта орнату
-                          </button>
-                          <button
-                            onClick={() => setAbsenceModal({ studentId: result.studentId, studentName: getStudentName(result.studentId) })}
-                            className="text-xs text-gray-600 hover:text-gray-800 cursor-pointer ml-2"
-                          >
-                            Болмаған
-                          </button>
-                        </div>
+          <div className="hidden md:flex items-center bg-gray-50 px-4 py-3">
+            <div className="flex-1 grid grid-cols-7 gap-4 text-sm font-medium text-gray-500">
+              <span>Оқушы</span>
+              <span>Тоқсан</span>
+              <span>Нәтиже</span>
+              <span>Қателер</span>
+              <span>Уақыты</span>
+              <span>Бұзушылық</span>
+              <span>Әрекеттер</span>
+            </div>
+            {/* место под стрелку раскрытия */}
+            <span className="ml-2 w-4" aria-hidden="true" />
+          </div>
+          <ul className="divide-y divide-gray-100">
+            {filteredResults.map((result) => {
+              const studentName = getStudentName(result.studentId)
+              const isExpanded = expandedResultId === result.id
+              const duration = result.submittedAt && result.startedAt
+                ? formatDuration(result.startedAt, result.submittedAt)
+                : '—'
+              const scoreBadge = (
+                <Badge variant={getScoreVariant(result.score)}>
+                  {result.correctCount} / {getResultTotal(result)} &middot; {result.score}%
+                </Badge>
+              )
+              const violations = (
+                <TestViolations
+                  events={result.events}
+                  studentName={studentName}
+                  startedAt={result.startedAt}
+                />
+              )
+              const openReset = () => setConfirmReset({ studentId: result.studentId, studentName })
+              const openAbsence = () => setAbsenceModal({ studentId: result.studentId, studentName })
+              const chevron = (
+                <span className="text-gray-400" aria-hidden="true">{isExpanded ? '▲' : '▼'}</span>
+              )
+
+              return (
+                <li key={result.id}>
+                  {/* Десктоп/планшет: строка-сетка */}
+                  <div
+                    className="hidden md:flex px-4 py-3 cursor-pointer hover:bg-gray-50 items-center"
+                    onClick={() => handleExpandResult(result)}
+                    aria-expanded={isExpanded}
+                  >
+                    <div className="flex-1 grid grid-cols-7 gap-4 items-center">
+                      <span className="text-sm text-gray-900 break-words">{studentName}</span>
+                      <span className="text-sm text-gray-500">{result.quarter}</span>
+                      <span className="text-sm">{scoreBadge}</span>
+                      <span className="text-sm text-gray-500">
+                        {result.wrongQuestionIds.length} қате
+                      </span>
+                      <span className="text-sm text-gray-500">{duration}</span>
+                      <span className="text-sm" onClick={(e) => e.stopPropagation()}>
+                        {violations}
+                      </span>
+                      <div className="flex flex-wrap gap-x-3 gap-y-1" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          onClick={openReset}
+                          className="py-1 pointer-coarse:py-2 text-xs text-orange-600 hover:text-orange-800 cursor-pointer"
+                        >
+                          Қайта орнату
+                        </button>
+                        <button
+                          onClick={openAbsence}
+                          className="py-1 pointer-coarse:py-2 text-xs text-gray-600 hover:text-gray-800 cursor-pointer"
+                        >
+                          Болмаған
+                        </button>
                       </div>
-                      <span className="text-gray-400 ml-2">
-                        {expandedResultId === result.id ? '▲' : '▼'}
+                    </div>
+                    <span className="ml-2 w-4 text-center">{chevron}</span>
+                  </div>
+
+                  {/* Телефон: карточка */}
+                  <div
+                    className="md:hidden px-4 py-3 cursor-pointer active:bg-gray-50"
+                    onClick={() => handleExpandResult(result)}
+                    aria-expanded={isExpanded}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 flex-1 font-medium text-gray-900 break-words">{studentName}</span>
+                      <div className="-mr-2 -mt-2 flex items-center" onClick={(e) => e.stopPropagation()}>
+                        <ActionMenu
+                          title={studentName}
+                          items={[
+                            { label: 'Қайта орнату', variant: 'danger', onClick: openReset },
+                            { label: 'Болмаған', onClick: openAbsence },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-gray-500">
+                      {scoreBadge}
+                      <span>{result.wrongQuestionIds.length} қате</span>
+                      <span>{duration}</span>
+                      <span>{result.quarter}</span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-sm" onClick={(e) => e.stopPropagation()}>
+                        {violations}
+                      </span>
+                      <span className="flex items-center gap-1 text-xs text-gray-500">
+                        {isExpanded ? 'Жасыру' : 'Жауаптар'} {chevron}
                       </span>
                     </div>
+                  </div>
 
-                    {/* Expanded detail */}
-                    {expandedResultId === result.id && expandedQuestions.length > 0 && (
-                      <div className="px-4 pb-4 bg-gray-50">
-                        <div className="flex flex-col gap-2">
-                          {result.questionIds.map((qId) => {
-                            const question = expandedQuestions.find((q) => q.id === qId)
-                            const answer = result.answers.find((a) => a.questionId === qId)
-                            if (!question) return null
-                            const isCorrect = answer?.correct ?? false
-                            const isVoided = answer?.voided ?? false
+                  {/* Expanded detail */}
+                  {isExpanded && expandedQuestions.length > 0 && (
+                    <div className="px-3 sm:px-4 pb-4 pt-1 bg-gray-50">
+                      <div className="flex flex-col gap-2">
+                        {result.questionIds.map((qId) => {
+                          const question = expandedQuestions.find((q) => q.id === qId)
+                          const answer = result.answers.find((a) => a.questionId === qId)
+                          if (!question) return null
+                          const isCorrect = answer?.correct ?? false
+                          const isVoided = answer?.voided ?? false
 
-                            // Show everything in the student's shuffled view context
-                            const shuffledQ = result.shuffledQuestions?.find((q) => q.id === qId)
-                            const oMap = result.optionsMap?.[qId]
-                            const selectedIdx = answer?.selectedIndex ?? -1
-                            // Find which shuffled position the correct answer ended up at
-                            const correctShuffledPos = oMap
-                              ? oMap.indexOf(question.correctIndex)
-                              : question.correctIndex
-                            const safeCorrectPos = correctShuffledPos >= 0 ? correctShuffledPos : question.correctIndex
+                          // Show everything in the student's shuffled view context
+                          const shuffledQ = result.shuffledQuestions?.find((q) => q.id === qId)
+                          const oMap = result.optionsMap?.[qId]
+                          const selectedIdx = answer?.selectedIndex ?? -1
+                          // Find which shuffled position the correct answer ended up at
+                          const correctShuffledPos = oMap
+                            ? oMap.indexOf(question.correctIndex)
+                            : question.correctIndex
+                          const safeCorrectPos = correctShuffledPos >= 0 ? correctShuffledPos : question.correctIndex
 
-                            return (
-                              <div
-                                key={qId}
-                                className={`p-3 rounded-lg text-sm ${
-                                  isVoided ? 'bg-gray-100' : isCorrect ? 'bg-green-50' : 'bg-red-50'
-                                }`}
-                              >
-                                {isVoided && (
-                                  <div className="mb-1">
-                                    <Badge variant="warning">Есептен шығарылған — бағаға әсер етпейді</Badge>
-                                  </div>
-                                )}
-                                <p className="font-medium text-gray-900 mb-1"><MathText text={question.text} /></p>
-                                <div className="flex gap-4 flex-wrap">
-                                  <span className={isVoided ? 'text-gray-600' : isCorrect ? 'text-green-700' : 'text-red-700'}>
-                                    Оқушы жауабы: {selectedIdx >= 0
-                                      ? <>{String.fromCharCode(65 + selectedIdx)}. <MathText text={shuffledQ?.options[selectedIdx] ?? question.options[selectedIdx]} /></>
-                                      : 'Жауапсыз'}
-                                  </span>
-                                  {!isCorrect && !isVoided && (
-                                    <span className="text-green-700">
-                                      Дұрыс: {String.fromCharCode(65 + safeCorrectPos)}. <MathText text={shuffledQ?.options[safeCorrectPos] ?? question.options[question.correctIndex]} />
-                                    </span>
-                                  )}
+                          return (
+                            <div
+                              key={qId}
+                              className={`p-3 rounded-lg text-sm ${
+                                isVoided ? 'bg-gray-100' : isCorrect ? 'bg-green-50' : 'bg-red-50'
+                              }`}
+                            >
+                              {isVoided && (
+                                <div className="mb-1">
+                                  <Badge variant="warning">Есептен шығарылған — бағаға әсер етпейді</Badge>
                                 </div>
+                              )}
+                              <p className="font-medium text-gray-900 mb-1"><MathText text={question.text} /></p>
+                              <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:gap-4">
+                                <span className={isVoided ? 'text-gray-600' : isCorrect ? 'text-green-700' : 'text-red-700'}>
+                                  Оқушы жауабы: {selectedIdx >= 0
+                                    ? <>{String.fromCharCode(65 + selectedIdx)}. <MathText text={shuffledQ?.options[selectedIdx] ?? question.options[selectedIdx]} /></>
+                                    : 'Жауапсыз'}
+                                </span>
+                                {!isCorrect && !isVoided && (
+                                  <span className="text-green-700">
+                                    Дұрыс: {String.fromCharCode(65 + safeCorrectPos)}. <MathText text={shuffledQ?.options[safeCorrectPos] ?? question.options[question.correctIndex]} />
+                                  </span>
+                                )}
                               </div>
-                            )
-                          })}
-                        </div>
+                            </div>
+                          )
+                        })}
                       </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
         </div>
       ) : (
         <p className="text-gray-500 text-center py-8">Бұл тестті әлі ешкім тапсырмады</p>

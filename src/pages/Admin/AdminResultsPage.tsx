@@ -7,6 +7,8 @@ import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
 import { getGrade, getScoreColor, getGradeColor, getResultTotal } from '@/utils/scoreUtils'
 import { formatDuration } from '@/utils/timeUtils'
 import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
@@ -106,20 +108,51 @@ export function AdminResultsPage() {
 
   if (loadingBanks || loadingClasses || loadingStudents) return <LoadingSpinner />
 
+  const canExport = !!filterClassId && !!selectedBank && !loadingResults && activeSubjects.length > 0
+
+  const handleExport = () => void (async () => {
+    if (!selectedBank) return
+    const { exportClassResults } = await import('./exportClassResults')
+    await exportClassResults({
+      bank: selectedBank,
+      className: selectedClass?.name ?? filterClassId,
+      classStudents,
+      bankResults: classResults ?? [],
+      classId: filterClassId,
+      activeSubjects,
+    })
+  })()
+
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Нәтижелер</h1>
+      <PageHeader
+        title="Нәтижелер"
+        actions={canExport && (
+          <button
+            onClick={handleExport}
+            className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span className="sm:hidden">Excel</span>
+            <span className="hidden sm:inline">Excel-ге экспорт</span>
+          </button>
+        )}
+        menuItems={[
+          // Есеп ата-аналарға — только админ (страница общая с модераторами)
+          isAdmin && canExport && { label: 'Ата-аналарға есеп', onClick: () => setParentReportsOpen(true) },
+        ]}
+      />
 
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-4 mb-6">
+      {/* Filters — без сворачивания: без выбора сынып страница пустая */}
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4 mb-6">
         {/* Class selector */}
         {selectedBankId && (
           <div className="flex items-center gap-2">
-            <label className="text-sm text-gray-600">Сынып:</label>
+            <label htmlFor="results-class" className="text-sm text-gray-600 w-12 sm:w-auto shrink-0">Сынып:</label>
             <select
+              id="results-class"
               value={filterClassId}
               onChange={(e) => handleClassChange(e.target.value)}
-              className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+              className="flex-1 sm:flex-none min-w-0 px-2 py-1.5 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white"
             >
               <option value="">Сыныпты таңдаңыз</option>
               {bankYearClasses.map((c) => (
@@ -132,11 +165,12 @@ export function AdminResultsPage() {
         {/* Subject selector */}
         {filterClassId && activeSubjects.length > 0 && (
           <div className="flex items-center gap-2">
-            <label className="text-sm text-gray-600">Пән:</label>
+            <label htmlFor="results-subject" className="text-sm text-gray-600 w-12 sm:w-auto shrink-0">Пән:</label>
             <select
+              id="results-subject"
               value={filterSubjectId}
               onChange={(e) => setFilterSubjectId(e.target.value)}
-              className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+              className="flex-1 sm:flex-none min-w-0 px-2 py-1.5 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white"
             >
               <option value="">Барлық пәндер</option>
               {activeSubjects.map((s) => (
@@ -144,36 +178,6 @@ export function AdminResultsPage() {
               ))}
             </select>
           </div>
-        )}
-
-        {/* Parent reports — admin only (page is shared with moderators) */}
-        {isAdmin && filterClassId && selectedBank && !loadingResults && activeSubjects.length > 0 && (
-          <button
-            onClick={() => setParentReportsOpen(true)}
-            className="ml-auto px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
-          >
-            Ата-аналарға есеп
-          </button>
-        )}
-
-        {/* Export button */}
-        {filterClassId && selectedBank && !loadingResults && activeSubjects.length > 0 && (
-          <button
-            onClick={() => void (async () => {
-              const { exportClassResults } = await import('./exportClassResults')
-              await exportClassResults({
-                bank: selectedBank,
-                className: selectedClass?.name ?? filterClassId,
-                classStudents,
-                bankResults: classResults ?? [],
-                classId: filterClassId,
-                activeSubjects,
-              })
-            })()}
-            className={`${isAdmin ? '' : 'ml-auto '}px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer`}
-          >
-            Excel-ге экспорт
-          </button>
         )}
       </div>
 
@@ -280,13 +284,14 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
     return <p className="text-gray-500 text-center py-8">Таңдалған сынып үшін деректер жоқ</p>
   }
 
+  // Матрица остаётся таблицей: прокрутка по горизонтали, колонка «Оқушы» закреплена
   return (
     <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
       <table className="w-full">
         <thead className="bg-gray-50">
           <tr>
             <th className="text-center px-3 py-3 text-sm font-medium text-gray-500 whitespace-nowrap">#</th>
-            <th className="text-left px-4 py-3 text-sm font-medium text-gray-500 whitespace-nowrap">Оқушы</th>
+            <th className="sticky left-0 z-10 bg-gray-50 text-left px-4 py-3 text-sm font-medium text-gray-500 whitespace-nowrap">Оқушы</th>
             {activeSubjects.map((s) => (
               <th key={s.subjectId} className="text-center px-3 py-3 text-sm font-medium text-gray-500 whitespace-nowrap">
                 {s.subjectName}
@@ -301,9 +306,9 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
         </thead>
         <tbody className="divide-y divide-gray-100">
           {rows.map(({ student, bySubject, totalCorrect, totalQuestions, totalPct }, i) => (
-            <tr key={student.uid} className="hover:bg-gray-50">
+            <tr key={student.uid} className="group hover:bg-gray-50">
               <td className="px-3 py-3 text-sm text-center text-gray-400 whitespace-nowrap">{i + 1}</td>
-              <td className="px-4 py-3 text-sm font-medium text-gray-900 whitespace-nowrap">{student.name}</td>
+              <td className="sticky left-0 z-10 bg-white group-hover:bg-gray-50 px-4 py-3 text-sm font-medium text-gray-900 whitespace-nowrap">{student.name}</td>
               {activeSubjects.map((s) => {
                 const r = bySubject.get(s.subjectId)
                 return (
@@ -312,7 +317,7 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
                   </td>
                 )
               })}
-              <td className="px-3 py-3 text-sm text-center text-gray-700">
+              <td className="px-3 py-3 text-sm text-center text-gray-700 whitespace-nowrap">
                 {totalQuestions > 0 ? `${totalCorrect}/${totalQuestions}` : <span className="text-gray-300">—</span>}
               </td>
               <td className="px-3 py-3 text-center">
@@ -324,12 +329,12 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
         <tfoot className="bg-gray-50 border-t-2 border-gray-200">
           <tr>
             <td />
-            <td className="px-4 py-3 text-sm font-semibold text-gray-600 whitespace-nowrap">Орташа</td>
+            <td className="sticky left-0 z-10 bg-gray-50 px-4 py-3 text-sm font-semibold text-gray-600 whitespace-nowrap">Орташа</td>
             {activeSubjects.map((s) => {
               const scores = rows.map((r) => r.bySubject.get(s.subjectId)?.correctCount).filter((v): v is number => v !== undefined)
               const avg = scores.length > 0 ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : null
               return (
-                <td key={s.subjectId} className="px-3 py-3 text-sm text-center font-medium text-gray-700">
+                <td key={s.subjectId} className="px-3 py-3 text-sm text-center font-medium text-gray-700 whitespace-nowrap">
                   {avg ?? <span className="text-gray-300">—</span>}
                 </td>
               )
@@ -343,7 +348,7 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
                 : null
               return (
                 <>
-                  <td className="px-3 py-3 text-sm text-center font-medium text-gray-700">
+                  <td className="px-3 py-3 text-sm text-center font-medium text-gray-700 whitespace-nowrap">
                     {sumTotal > 0 ? `${(sumCorrect / withResults.length).toFixed(1)}/${(sumTotal / withResults.length).toFixed(1)}` : <span className="text-gray-300">—</span>}
                   </td>
                   <td className="px-3 py-3 text-center">
@@ -397,88 +402,64 @@ function SubjectView({ bankResults, subjectId, className, classStudents, canRese
     return <p className="text-gray-500 text-center py-8">Таңдалған сыныпта оқушылар жоқ</p>
   }
 
+  const dash = <span className="text-gray-300">—</span>
+  type Row = (typeof rows)[number] & { index: number }
+  const indexedRows: Row[] = rows.map((r, index) => ({ ...r, index }))
+
+  // Средние — отдельной строкой под таблицей (у DataTable нет tfoot)
+  const withResults = rows.filter((r) => r.result !== null)
+  const summary = withResults.length === 0 ? null : {
+    avgScore: Math.round(withResults.reduce((a, r) => a + r.result!.score, 0) / withResults.length),
+    avgGrade: (withResults.reduce((a, r) => a + getGrade(r.result!.score), 0) / withResults.length).toFixed(1),
+    avgCorrect: (withResults.reduce((a, r) => a + r.result!.correctCount, 0) / withResults.length).toFixed(1),
+  }
+
   return (
-    <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-      <table className="w-full">
-        <thead className="bg-gray-50">
-          <tr>
-            <th className="text-center px-3 py-3 text-sm font-medium text-gray-500">#</th>
-            <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Оқушы</th>
-            <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Сынып</th>
-            <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">
-              Балл{subjectTotal !== null && <span className="text-gray-400 font-normal"> [{subjectTotal}]</span>}
-            </th>
-            <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">%</th>
-            <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Баға</th>
-            <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Уақыты</th>
-            {(canReset || onResetRequest) && (
-              <th className="text-center px-4 py-3 text-sm font-medium text-gray-500"></th>
-            )}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100">
-          {rows.map(({ student, result }, i) => (
-            <tr key={student.uid} className="hover:bg-gray-50">
-              <td className="px-3 py-3 text-sm text-center text-gray-400">{i + 1}</td>
-              <td className="px-4 py-3 text-sm font-medium text-gray-900">{student.name}</td>
-              <td className="px-4 py-3 text-sm text-center text-gray-600">{className}</td>
-              <td className="px-4 py-3 text-sm text-center text-gray-700">
-                {result ? result.correctCount : <span className="text-gray-300">—</span>}
-              </td>
-              <td className="px-4 py-3 text-center">
-                {result ? <ScoreBadge score={result.score} /> : <span className="text-gray-300">—</span>}
-              </td>
-              <td className="px-4 py-3 text-center">
-                {result ? <GradeBadge score={result.score} /> : <span className="text-gray-300">—</span>}
-              </td>
-              <td className="px-4 py-3 text-sm text-center text-gray-500">
-                {result?.submittedAt && result.startedAt
-                  ? formatDuration(result.startedAt, result.submittedAt)
-                  : <span className="text-gray-300">—</span>}
-              </td>
-              {(canReset || onResetRequest) && (
-                <td className="px-4 py-3 text-center">
-                  {result && canReset?.(result) && onResetRequest && (
-                    <button
-                      onClick={() => onResetRequest(student.uid, student.name, result.testId)}
-                      className="text-xs text-orange-600 hover:text-orange-800 cursor-pointer"
-                    >
-                      Қалпына келтіру
-                    </button>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-        {(() => {
-          const withResults = rows.filter((r) => r.result !== null)
-          if (withResults.length === 0) return null
-          const avgScore = Math.round(withResults.reduce((a, r) => a + r.result!.score, 0) / withResults.length)
-          const avgGrade = (withResults.reduce((a, r) => a + getGrade(r.result!.score), 0) / withResults.length).toFixed(1)
-          const totalCorrect = withResults.reduce((a, r) => a + r.result!.correctCount, 0)
-          return (
-            <tfoot className="bg-gray-50 border-t-2 border-gray-200">
-              <tr>
-                <td />
-                <td className="px-4 py-3 text-sm font-semibold text-gray-600">Орташа</td>
-                <td />
-                <td className="px-4 py-3 text-sm text-center font-medium text-gray-700">
-                  {(totalCorrect / withResults.length).toFixed(1)}
-                </td>
-                <td className="px-4 py-3 text-center">
-                  <ScoreBadge score={avgScore} />
-                </td>
-                <td className="px-4 py-3 text-center font-bold text-sm text-gray-900">
-                  {avgGrade}
-                </td>
-                <td />
-                {(canReset || onResetRequest) && <td />}
-              </tr>
-            </tfoot>
-          )
-        })()}
-      </table>
+    <div>
+      <DataTable<Row>
+        rows={indexedRows}
+        rowKey={(r) => r.student.uid}
+        columns={[
+          { key: 'n', header: '#', cell: (r) => r.index + 1, align: 'center', hideOnMobile: true, className: 'text-gray-400' },
+          { key: 'name', header: 'Оқушы', cell: (r) => r.student.name, primary: true, className: 'font-medium text-gray-900' },
+          { key: 'class', header: 'Сынып', cell: () => className, align: 'center', hideOnMobile: true, className: 'text-gray-600' },
+          {
+            key: 'correct',
+            header: <>Балл{subjectTotal !== null && <span className="text-gray-400 font-normal"> [{subjectTotal}]</span>}</>,
+            cell: (r) => (r.result ? r.result.correctCount : dash),
+            align: 'center',
+          },
+          { key: 'pct', header: '%', cell: (r) => (r.result ? <ScoreBadge score={r.result.score} /> : dash), align: 'center' },
+          { key: 'grade', header: 'Баға', cell: (r) => (r.result ? <GradeBadge score={r.result.score} /> : dash), align: 'center' },
+          {
+            key: 'time',
+            header: 'Уақыты',
+            cell: (r) => (r.result?.submittedAt && r.result.startedAt
+              ? formatDuration(r.result.startedAt, r.result.submittedAt)
+              : dash),
+            align: 'center',
+            className: 'text-gray-500 whitespace-nowrap',
+          },
+        ]}
+        actions={canReset || onResetRequest
+          ? ({ student, result }) => [
+              result && canReset?.(result) && onResetRequest && {
+                label: 'Қалпына келтіру',
+                variant: 'danger' as const,
+                onClick: () => onResetRequest(student.uid, student.name, result.testId),
+              },
+            ]
+          : undefined}
+      />
+
+      {summary && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-gray-50 border border-gray-200 px-4 py-3 text-sm">
+          <span className="font-semibold text-gray-600">Орташа</span>
+          <span className="text-gray-600">Балл: <span className="font-medium text-gray-800">{summary.avgCorrect}</span></span>
+          <span className="flex items-center gap-1.5 text-gray-600">%: <ScoreBadge score={summary.avgScore} /></span>
+          <span className="text-gray-600">Баға: <span className="font-bold text-gray-900">{summary.avgGrade}</span></span>
+        </div>
+      )}
     </div>
   )
 }

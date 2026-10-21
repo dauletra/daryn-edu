@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Badge } from '@/components/ui/Badge'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ActionMenu } from '@/components/ui/ActionMenu'
 import { formatAcademicYear, isActiveClass } from '@/utils/academicYear'
 
 export function StudentsPage() {
@@ -191,11 +193,9 @@ export function StudentsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">
-          {showGraduates ? 'Түлектер' : 'Оқушылар'} <Badge variant="info">{viewStudents.length}</Badge>
-        </h1>
-        {(graduatesCount > 0 || showGraduates) && (
+      <PageHeader
+        title={<>{showGraduates ? 'Түлектер' : 'Оқушылар'} <Badge variant="info">{viewStudents.length}</Badge></>}
+        actions={(graduatesCount > 0 || showGraduates) && (
           <Button
             variant="secondary"
             onClick={() => {
@@ -206,26 +206,87 @@ export function StudentsPage() {
             {showGraduates ? 'Оқушылар' : `Түлектер (${graduatesCount})`}
           </Button>
         )}
-      </div>
+      />
 
       {/* Search + bulk actions bar */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <input
-          type="text"
+          type="search"
           placeholder="Аты-жөні немесе email бойынша іздеу..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="min-w-0 flex-1 basis-60 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         {selectedIds.size > 0 && (
-          <Button variant="danger" onClick={() => setConfirmDeleteOpen(true)}>
+          <Button variant="danger" onClick={() => setConfirmDeleteOpen(true)} className="w-full sm:w-auto">
             Таңдалғандарды жою ({selectedIds.size})
           </Button>
         )}
       </div>
 
       {filteredStudents.length > 0 ? (
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+        <>
+        {/* Телефон: карточки по группам */}
+        <div className="md:hidden flex flex-col gap-2">
+          <label className="flex items-center gap-3 px-1 py-2 text-sm text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allVisibleSelected}
+              onChange={toggleSelectAll}
+              className="size-5 rounded border-gray-300 cursor-pointer"
+            />
+            Барлығын таңдау
+          </label>
+          {studentGroups.map((group) => (
+            <section key={`m-group-${group.key || 'none'}`} className="flex flex-col gap-2">
+              <h2 className="px-1 pt-2 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                {group.title}
+                <span className="ml-2 font-normal normal-case text-gray-400">{group.students.length} оқ.</span>
+              </h2>
+              {group.students.map((student) => (
+                <div
+                  key={student.uid}
+                  className={`flex items-start gap-3 rounded-xl p-3 shadow-sm ${selectedIds.has(student.uid) ? 'bg-blue-50' : 'bg-white'}`}
+                >
+                  <label className="-m-1 p-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      aria-label={student.name}
+                      checked={selectedIds.has(student.uid)}
+                      onChange={() => toggleSelect(student.uid)}
+                      className="size-5 rounded border-gray-300 cursor-pointer"
+                    />
+                  </label>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-gray-900 break-words">{student.name}</p>
+                    <p className="mt-0.5 font-mono text-xs text-gray-500 break-all">{student.email}</p>
+                    <p className="font-mono text-xs text-gray-500">
+                      <span className="font-sans text-gray-400">Құпиясөз: </span>{student.plainPassword ?? '—'}
+                    </p>
+                  </div>
+                  <div className="-my-1 -mr-1">
+                    <ActionMenu
+                      title={student.name}
+                      items={[
+                        !student.graduated && { label: 'Өңдеу', onClick: () => openEditModal(student) },
+                        {
+                          label: 'Жою',
+                          variant: 'danger',
+                          onClick: () => {
+                            setSelectedIds(new Set([student.uid]))
+                            setConfirmDeleteOpen(true)
+                          },
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+
+        <div className="hidden md:block bg-white rounded-xl shadow-sm overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
@@ -300,6 +361,7 @@ export function StudentsPage() {
             </tbody>
           </table>
         </div>
+        </>
       ) : (
         <p className="text-gray-500 text-center py-8">
           {search ? 'Ештеңе табылмады' : showGraduates ? 'Түлектер жоқ' : 'Оқушылар әлі жоқ'}

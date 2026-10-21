@@ -15,6 +15,8 @@ import { Modal } from '@/components/ui/Modal'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
 import { printCredentials } from '@/pages/shared/printCredentials'
 import { formatAcademicYear } from '@/utils/academicYear'
 
@@ -251,29 +253,21 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-6">
-        <Link to={backTo} className="text-sm text-blue-600 hover:text-blue-800">
-          {backLabel}
-        </Link>
-        <span className="text-gray-400">/</span>
-        <h1 className="text-2xl font-bold text-gray-900">{cls.name}</h1>
-        <div className="flex items-center gap-2 ml-auto">
-          {!readOnly && (
-            <Button
-              variant="secondary"
-              className="text-xs"
-              onClick={() => { setRenameValue(cls.name); setRenameOpen(true) }}
-            >
-              Атауын өзгерту
-            </Button>
-          )}
-          {canDeleteClass && (
-            <Button variant="danger" className="text-xs" onClick={() => setConfirmDeleteClass(true)}>
-              Сыныпты жою
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        back={{ to: backTo, label: backLabel }}
+        title={cls.name}
+        menuItems={[
+          !readOnly && {
+            label: 'Атауын өзгерту',
+            onClick: () => { setRenameValue(cls.name); setRenameOpen(true) },
+          },
+          canDeleteClass && {
+            label: 'Сыныпты жою',
+            variant: 'danger',
+            onClick: () => setConfirmDeleteClass(true),
+          },
+        ]}
+      />
 
       <Modal isOpen={renameOpen} onClose={() => setRenameOpen(false)} title="Сынып атауын өзгерту">
         <form onSubmit={handleRename} className="flex flex-col gap-4">
@@ -315,18 +309,19 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
 
       {/* Students Section */}
       <div className="bg-white rounded-xl shadow-sm p-4 mb-6">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-4">
           <h2 className="text-lg font-semibold text-gray-900">
             Оқушылар <Badge variant="info">{classStudents.length}</Badge>
           </h2>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {classStudents.length > 0 && (
               <Button
                 variant="secondary"
                 className="text-xs"
                 onClick={handlePrintCredentials}
               >
-                Кіру деректерін басып шығару
+                <span className="sm:hidden">Басып шығару</span>
+                <span className="hidden sm:inline">Кіру деректерін басып шығару</span>
               </Button>
             )}
             {!readOnly && (
@@ -342,39 +337,24 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
         </div>
 
         {classStudents.length > 0 ? (
-          <div className="overflow-hidden rounded-lg border border-gray-200">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="text-left px-4 py-2 text-sm font-medium text-gray-500 w-10">#</th>
-                  <th className="text-left px-4 py-2 text-sm font-medium text-gray-500">Аты-жөні</th>
-                  <th className="text-left px-4 py-2 text-sm font-medium text-gray-500">Email</th>
-                  <th className="text-left px-4 py-2 text-sm font-medium text-gray-500">Құпиясөз</th>
-                  <th className="text-right px-4 py-2 text-sm font-medium text-gray-500 w-20"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {classStudents.map((s, index) => (
-                  <tr key={s.uid} className="hover:bg-gray-50">
-                    <td className="px-4 py-2 text-sm text-gray-400">{index + 1}</td>
-                    <td className="px-4 py-2 text-sm text-gray-900">{s.name}</td>
-                    <td className="px-4 py-2 text-sm text-gray-500 font-mono text-xs">{s.email}</td>
-                    <td className="px-4 py-2 text-sm text-gray-500 font-mono text-xs">{s.plainPassword ?? '—'}</td>
-                    <td className="px-4 py-2 text-right">
-                      {!readOnly && (
-                        <button
-                          onClick={() => setConfirmRemove({ studentId: s.uid, studentName: s.name })}
-                          className="text-red-500 hover:text-red-700 text-xs cursor-pointer"
-                        >
-                          Жою
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          // < md — карточки, ≥ md — таблица с горизонтальной прокруткой
+          <DataTable
+            rows={classStudents.map((s, index) => ({ s, index }))}
+            rowKey={({ s }) => s.uid}
+            columns={[
+              { key: 'index', header: '#', cell: ({ index }) => index + 1, hideOnMobile: true, className: 'w-10 text-gray-400' },
+              { key: 'name', header: 'Аты-жөні', cell: ({ s }) => s.name, primary: true, className: 'text-gray-900' },
+              { key: 'email', header: 'Email', cell: ({ s }) => s.email, className: 'font-mono text-xs text-gray-500 break-all' },
+              { key: 'password', header: 'Құпиясөз', cell: ({ s }) => s.plainPassword ?? '—', className: 'font-mono text-xs text-gray-500' },
+            ]}
+            actions={readOnly ? undefined : ({ s }) => [
+              {
+                label: 'Сыныптан шығару',
+                variant: 'danger',
+                onClick: () => setConfirmRemove({ studentId: s.uid, studentName: s.name }),
+              },
+            ]}
+          />
         ) : (
           <p className="text-sm text-gray-400">Оқушылар жоқ</p>
         )}
@@ -382,12 +362,12 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
 
       {/* Active Bank Section */}
       {!readOnly && <div className="bg-white rounded-xl shadow-sm p-4 mb-4">
-        <div className="flex items-center justify-between">
-          <div>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
             <span className="text-sm font-medium text-gray-700">Оқушыларға арналған белсенді банк: </span>
-            <span className="text-sm text-gray-900">{activeBankLabel}</span>
+            <span className="text-sm text-gray-900 break-words">{activeBankLabel}</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {selectedBankId && selectedBankId !== cls.activeBankId && contextBank && (
               <Button
                 variant="secondary"
@@ -422,7 +402,7 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
 
       {/* Assigned Tests Section */}
       <div className="bg-white rounded-xl shadow-sm p-4">
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-4">
           <h2 className="text-lg font-semibold text-gray-900">
             Тағайындалған тесттер <Badge variant="success">{visibleAssignedTestIds.length}</Badge>
           </h2>
@@ -442,14 +422,14 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
             {visibleAssignedTestIds.map((testId) => {
               const testExists = tests?.some((t) => t.id === testId)
               return (
-              <div key={testId} className="flex items-center justify-between text-sm bg-gray-50 px-4 py-3 rounded-lg">
-                <span className={testExists ? 'text-gray-900' : 'text-red-400 italic'}>
+              <div key={testId} className="flex items-center justify-between gap-3 text-sm bg-gray-50 pl-4 pr-2 py-2 rounded-lg">
+                <span className={`min-w-0 break-words py-1 ${testExists ? 'text-gray-900' : 'text-red-400 italic'}`}>
                   {testExists ? getTestTitle(testId) : 'Тест жойылды'}
                 </span>
                 {!readOnly && (
                   <button
                     onClick={() => handleRemoveTest(testId)}
-                    className="text-red-500 hover:text-red-700 text-xs cursor-pointer"
+                    className="shrink-0 px-2 py-1 pointer-coarse:py-2.5 rounded-md text-red-500 hover:text-red-700 hover:bg-red-50 text-xs cursor-pointer"
                   >
                     Алу
                   </button>
@@ -509,20 +489,20 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
             {!selectedBankId ? (
               <p className="text-sm text-gray-400 py-2">Беттің жоғарғы жағынан тест банкін таңдаңыз</p>
             ) : bankTests.length > 0 ? (
-              <div className="max-h-64 overflow-y-auto border border-gray-200 rounded-lg divide-y divide-gray-100">
+              <div className="max-h-[50dvh] sm:max-h-64 overflow-y-auto overscroll-contain border border-gray-200 rounded-lg divide-y divide-gray-100">
                 {bankTests.map((t) => (
                   <label
                     key={t.id}
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 cursor-pointer"
+                    className="flex items-center gap-3 px-4 py-3 pointer-coarse:py-3.5 hover:bg-gray-50 active:bg-gray-100 cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={selectedTestIds.has(t.id)}
                       onChange={() => toggleTestSelection(t.id)}
-                      className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                     />
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm text-gray-900 truncate">{formatTestTitle(t)}</p>
+                      <p className="text-sm text-gray-900 break-words sm:truncate">{formatTestTitle(t)}</p>
                       <p className="text-xs text-gray-500">{t.questionCount} сұрақ · {t.timeLimit} мин</p>
                     </div>
                   </label>
@@ -587,26 +567,19 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
             </div>
           )}
           {createdStudents.length > 0 && (
-            <div className="bg-white rounded-lg overflow-hidden">
+            <div>
               <p className="text-sm text-gray-600 mb-2">Бұл деректерді сақтап, оқушыларға таратыңыз:</p>
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="text-left px-3 py-2 font-medium text-gray-500">Аты-жөні</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-500">Email</th>
-                    <th className="text-left px-3 py-2 font-medium text-gray-500">Құпиясөз</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {createdStudents.map((s, i) => (
-                    <tr key={i}>
-                      <td className="px-3 py-2 text-gray-900">{s.name}</td>
-                      <td className="px-3 py-2 text-gray-500 font-mono text-xs">{s.email}</td>
-                      <td className="px-3 py-2 text-gray-500 font-mono text-xs">{s.password}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* < sm — карточки (удобно копировать), ≥ sm — таблица с прокруткой */}
+              <DataTable
+                tableFrom="sm"
+                rows={createdStudents.map((s, i) => ({ s, i }))}
+                rowKey={({ i }) => String(i)}
+                columns={[
+                  { key: 'name', header: 'Аты-жөні', cell: ({ s }) => s.name, primary: true, className: 'text-gray-900' },
+                  { key: 'email', header: 'Email', cell: ({ s }) => s.email, className: 'font-mono text-xs text-gray-500 select-all' },
+                  { key: 'password', header: 'Құпиясөз', cell: ({ s }) => s.password, className: 'font-mono text-xs text-gray-500 select-all' },
+                ]}
+              />
             </div>
           )}
           <div className="flex justify-end">

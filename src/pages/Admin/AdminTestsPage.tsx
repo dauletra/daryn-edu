@@ -1,5 +1,4 @@
 import { useState, useMemo } from 'react'
-import { Link } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getTests, getUsers, getTestBanks, updateTest, deleteTest } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
@@ -8,6 +7,8 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
 import type { Test } from '@/types'
 import { CopyTestsModal } from './CopyTestsModal'
 
@@ -87,117 +88,109 @@ export function AdminTestsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Тесттер</h1>
-        <div className="flex items-center gap-2">
-          {selectedTests.length > 0 && (
-            <Button onClick={() => setCopyTests(selectedTests)} className="mr-2">
-              Басқа банкке көшіру ({selectedTests.length})
-            </Button>
-          )}
-          <label className="text-sm text-gray-600">Банк:</label>
+      <PageHeader
+        title="Тесттер"
+        actions={selectedTests.length > 0 && (
+          <Button onClick={() => setCopyTests(selectedTests)}>
+            <span className="sm:hidden">Көшіру ({selectedTests.length})</span>
+            <span className="hidden sm:inline">Басқа банкке көшіру ({selectedTests.length})</span>
+          </Button>
+        )}
+      />
+
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex min-w-0 flex-1 sm:flex-none items-center gap-2 text-sm text-gray-600">
+          Банк:
           <select
             value={filterBankId}
             onChange={(e) => setFilterBankId(e.target.value)}
-            className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+            className="min-w-0 flex-1 sm:flex-none px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm"
           >
             <option value="">Барлығы</option>
             {testBanks?.map((b) => (
               <option key={b.id} value={b.id}>{formatBankTitle(b)}</option>
             ))}
           </select>
-        </div>
+        </label>
+        {filteredTests.length > 0 && (
+          <label className="md:hidden flex items-center gap-2 py-1 text-sm text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={toggleAll}
+              className="size-5 cursor-pointer"
+            />
+            Барлығын таңдау
+          </label>
+        )}
       </div>
 
-      {filteredTests.length > 0 ? (
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="w-10 px-4 py-3">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    onChange={toggleAll}
-                    aria-label="Барлығын таңдау"
-                    className="cursor-pointer"
-                  />
-                </th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Атауы</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Банк</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Пән</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Автор</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Сұрақтар</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Мәртебе</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Әрекеттер</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filteredTests.map((test) => (
-                <tr key={test.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(test.id)}
-                      onChange={() => toggleSelected(test.id)}
-                      aria-label="Тестті таңдау"
-                      className="cursor-pointer"
-                    />
-                  </td>
-                  <td className="px-4 py-3 text-sm text-gray-900">{formatTestTitle(test)}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{test.testBankId ? getBankName(test.testBankId) : '—'}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{test.subject}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{getCreatorName(test.createdBy)}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{test.questionCount}</td>
-                  <td className="px-4 py-3">
-                    <Badge variant={test.published ? 'success' : 'warning'}>
-                      {test.published ? 'Жарияланған' : 'Жоба'}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <Link
-                        to={`/admin/tests/${test.id}/view`}
-                        className="text-sm text-blue-600 hover:text-blue-800"
-                      >
-                        Қарау
-                      </Link>
-                      <Link
-                        to={`/admin/tests/${test.id}/edit`}
-                        className="text-sm text-blue-600 hover:text-blue-800"
-                      >
-                        {test.published ? 'Параметрлер' : 'Өңдеу'}
-                      </Link>
-                      <button
-                        onClick={() => setCopyTests([test])}
-                        className="text-sm text-gray-600 hover:text-gray-800 cursor-pointer"
-                      >
-                        Көшіру
-                      </button>
-                      <button
-                        onClick={() => void handlePublishToggle(test)}
-                        disabled={submitting}
-                        className="text-sm text-indigo-600 hover:text-indigo-800 disabled:opacity-40 cursor-pointer"
-                      >
-                        {test.published ? 'Алу' : 'Жариялау'}
-                      </button>
-                      <button
-                        onClick={() => setConfirmDelete({ id: test.id, title: formatTestTitle(test) })}
-                        disabled={submitting}
-                        className="text-sm text-red-600 hover:text-red-800 disabled:opacity-40 cursor-pointer"
-                      >
-                        Жою
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="text-gray-500">Тесттер әлі жоқ</p>
-      )}
+      <DataTable
+        rows={filteredTests}
+        rowKey={(test) => test.id}
+        rowClassName={(test) => (selectedIds.has(test.id) ? 'bg-blue-50' : '')}
+        empty={<p className="text-gray-500">Тесттер әлі жоқ</p>}
+        columns={[
+          {
+            key: 'title',
+            primary: true,
+            className: 'text-gray-900',
+            header: (
+              <span className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleAll}
+                  aria-label="Барлығын таңдау"
+                  className="cursor-pointer"
+                />
+                Атауы
+              </span>
+            ),
+            cell: (test) => (
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.has(test.id)}
+                  onChange={() => toggleSelected(test.id)}
+                  aria-label="Тестті таңдау"
+                  className="mt-0.5 pointer-coarse:size-5 shrink-0 cursor-pointer"
+                />
+                <span className="min-w-0">{formatTestTitle(test)}</span>
+              </label>
+            ),
+          },
+          { key: 'bank', header: 'Банк', className: 'text-gray-500', cell: (test) => (test.testBankId ? getBankName(test.testBankId) : '—') },
+          { key: 'subject', header: 'Пән', className: 'text-gray-500', cell: (test) => test.subject },
+          { key: 'author', header: 'Автор', className: 'text-gray-500', cell: (test) => getCreatorName(test.createdBy) },
+          { key: 'questions', header: 'Сұрақтар', className: 'text-gray-500', cell: (test) => test.questionCount },
+          {
+            key: 'status',
+            header: 'Мәртебе',
+            cell: (test) => (
+              <Badge variant={test.published ? 'success' : 'warning'}>
+                {test.published ? 'Жарияланған' : 'Жоба'}
+              </Badge>
+            ),
+          },
+        ]}
+        actions={(test) => [
+          { label: 'Қарау', to: `/admin/tests/${test.id}/view` },
+          { label: test.published ? 'Параметрлер' : 'Өңдеу', to: `/admin/tests/${test.id}/edit` },
+          { label: 'Басқа банкке көшіру', onClick: () => setCopyTests([test]) },
+          {
+            label: test.published ? 'Жариялаудан алу' : 'Жариялау',
+            disabled: submitting,
+            onClick: () => void handlePublishToggle(test),
+          },
+          {
+            label: 'Жою',
+            variant: 'danger',
+            disabled: submitting,
+            onClick: () => setConfirmDelete({ id: test.id, title: formatTestTitle(test) }),
+          },
+        ]}
+      />
 
       <CopyTestsModal
         tests={copyTests}
