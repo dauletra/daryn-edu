@@ -17,8 +17,10 @@
   "dependencies": {
     "docx": "^9.6.1",
     "exceljs": "^4.4.0",
+    "fflate": "^0.8.3",
     "firebase": "^12.10.0",
     "katex": "^0.16.33",
+    "pdfmake": "^0.3.11",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.13.1"
@@ -29,6 +31,7 @@
     "@tailwindcss/vite": "^4.2.1",
     "@types/katex": "^0.16.8",
     "@types/node": "^24.10.1",
+    "@types/pdfmake": "^0.3.3",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.1",

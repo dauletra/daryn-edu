@@ -112,14 +112,15 @@ export async function createStudentsBulk(
       const snap = await getDocs(query(collection(db, 'users'), where('__name__', 'in', chunk)))
       snap.docs.forEach((d) => {
         const data = d.data() as Omit<AppUser, 'uid'>
-        existingNames.add(data.name.toLowerCase().trim())
+        existingNames.add(data.name.replace(/\s+/g, ' ').toLowerCase().trim())
       })
     }
   }
 
   let emailIndex = 0
   for (let i = 0; i < names.length; i++) {
-    const fullName = names[i].trim()
+    // При вставке из Excel между фамилией и именем приходит таб — приводим к одному пробелу
+    const fullName = names[i].replace(/\s+/g, ' ').trim()
     if (!fullName) continue
 
     // Check if student with this name already exists in the class

@@ -1,9 +1,10 @@
 import ExcelJS from 'exceljs'
 import type { TestResult, AppUser, TestBank } from '@/types'
-import { getGrade } from '@/utils/scoreUtils'
+import { getGrade, getResultTotal } from '@/utils/scoreUtils'
 import { formatDuration } from '@/utils/timeUtils'
+import { buildClassReport, safeFileName, type SubjectMeta } from './buildClassReport'
 
-export interface SubjectMeta { subjectId: string; subjectName: string }
+export type { SubjectMeta }
 
 // ─── Shared style helpers ────────────────────────────────────────────────────
 
@@ -69,29 +70,7 @@ export async function exportClassResults(params: {
 
   // ── Build data structures ──────────────────────────────────────────────────
   const classResults = bankResults.filter((r) => r.classId === classId)
-
-  const resultMap = new Map<string, Map<string, TestResult>>()
-  for (const r of classResults) {
-    if (!resultMap.has(r.studentId)) resultMap.set(r.studentId, new Map())
-    resultMap.get(r.studentId)!.set(r.subjectId, r)
-  }
-
-  const subjectTotals = new Map<string, number>()
-  for (const r of classResults) {
-    subjectTotals.set(r.subjectId, Math.max(subjectTotals.get(r.subjectId) ?? 0, r.questionIds.length))
-  }
-
-  const studentRows = classStudents.map((student) => {
-    const bySubject = resultMap.get(student.uid) ?? new Map<string, TestResult>()
-    let totalCorrect = 0
-    let totalQuestions = 0
-    for (const r of bySubject.values()) {
-      totalCorrect += r.correctCount
-      totalQuestions += r.questionIds.length
-    }
-    const totalPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : null
-    return { student, bySubject, totalCorrect, totalQuestions, totalPct }
-  }).sort((a, b) => (b.totalPct ?? -1) - (a.totalPct ?? -1))
+  const { rows: studentRows, subjectTotals } = buildClassReport({ classStudents, bankResults, classId })
 
   // ── Sheet 1: Итого ─────────────────────────────────────────────────────────
   {
@@ -195,7 +174,7 @@ export async function exportClassResults(params: {
       if (r.subjectId === subject.subjectId) subjectResultMap.set(r.studentId, r)
     }
 
-    const subjectTotal = Math.max(0, ...Array.from(subjectResultMap.values()).map((r) => r.questionIds.length))
+    const subjectTotal = Math.max(0, ...Array.from(subjectResultMap.values()).map((r) => getResultTotal(r)))
 
     const rows = [...studentRows]
       .map(({ student }) => ({ student, result: subjectResultMap.get(student.uid) ?? null }))
@@ -262,7 +241,7 @@ export async function exportClassResults(params: {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${className}_${bank.name}.xlsx`.replace(/[\\/:*?"<>|]/g, '_')
+  a.download = safeFileName(`${className}_${bank.name}.xlsx`)
   a.click()
   URL.revokeObjectURL(url)
 }

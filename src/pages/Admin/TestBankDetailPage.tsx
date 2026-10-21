@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestBank, getTestBanks, getTestsByBank, getUsers, updateTest, deleteTest } from '@/services/db'
+import { getTestBank, getTestBanks, getTestsByBank, getUsers, updateTest, deleteTest, updateTestBank } from '@/services/db'
+import { useBank } from '@/context/BankContext'
 import { useToast } from '@/context/ToastContext'
-import { formatTestTitle } from '@/utils/testTitle'
+import { formatTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
+import { toDate, formatDate, formatDateTime } from '@/utils/date'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -11,10 +13,47 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import type { Test } from '@/types'
 import { CopyTestsModal } from './CopyTestsModal'
 
+type GroupBy = 'none' | 'class' | 'subject'
+
+const GROUP_OPTIONS: { value: GroupBy; label: string }[] = [
+  { value: 'none', label: 'Топтамау' },
+  { value: 'class', label: 'Сынып бойынша' },
+  { value: 'subject', label: 'Пән бойынша' },
+]
+
+interface TestGroup {
+  key: string
+  label: string
+  tests: Test[]
+}
+
+function groupTests(tests: Test[], groupBy: GroupBy): TestGroup[] {
+  if (groupBy === 'none') return [{ key: 'all', label: '', tests }]
+
+  const map = new Map<string, Test[]>()
+  for (const test of tests) {
+    const key = groupBy === 'class' ? String(test.classLevel) : test.subject || '—'
+    const list = map.get(key)
+    if (list) list.push(test)
+    else map.set(key, [test])
+  }
+
+  const groups = [...map.entries()].map(([key, list]) => ({
+    key,
+    label: groupBy === 'class' ? `${key} сынып` : key,
+    tests: [...list].sort((a, b) => formatTestTitle(a).localeCompare(formatTestTitle(b), 'kk')),
+  }))
+
+  return groupBy === 'class'
+    ? groups.sort((a, b) => Number(a.key) - Number(b.key))
+    : groups.sort((a, b) => a.key.localeCompare(b.key, 'kk'))
+}
+
 export function TestBankDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { showSuccess, showError } = useToast()
-  const { data: bank, loading: loadingBank } = useFirestoreQuery(
+  const { refetchBanks } = useBank()
+  const { data: bank, loading: loadingBank, refetch: refetchBank } = useFirestoreQuery(
     () => getTestBank(id!),
     [id]
   )
@@ -29,6 +68,7 @@ export function TestBankDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [copyTests, setCopyTests] = useState<Test[]>([])
+  const [groupBy, setGroupBy] = useState<GroupBy>('none')
 
   if (loadingBank || loadingTests || loadingModerators || loadingBanks) return <LoadingSpinner />
 
@@ -54,6 +94,22 @@ export function TestBankDetailPage() {
       await updateTest(test.id, { published: !test.published })
       showSuccess(test.published ? 'Тест жарияланымнан алынды' : 'Тест жарияланды')
       refetch()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const handleToggleLock = async () => {
+    setSubmitting(true)
+    try {
+      const locked = isBankOpen(bank)
+      await updateTestBank(bank.id, { locked })
+      showSuccess(locked ? 'Банк модераторлар үшін жабылды' : 'Банк модераторлар үшін ашылды')
+      refetchBank()
+      // Keep the header picker and moderators' default in sync
+      void refetchBanks()
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Қате')
     } finally {
@@ -91,6 +147,20 @@ export function TestBankDetailPage() {
   }
   const selectedTests = tests?.filter((t) => selectedIds.has(t.id)) ?? []
 
+  const toggleGroup = (groupTestsList: Test[]) => {
+    const groupSelected = groupTestsList.every((t) => selectedIds.has(t.id))
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      for (const t of groupTestsList) {
+        if (groupSelected) next.delete(t.id)
+        else next.add(t.id)
+      }
+      return next
+    })
+  }
+
+  const groups = groupTests(tests ?? [], groupBy)
+
   const publishedCount = tests?.filter((t) => t.published).length ?? 0
   const draftCount = (tests?.length ?? 0) - publishedCount
 
@@ -101,7 +171,18 @@ export function TestBankDetailPage() {
           Тест банктары
         </Link>
         <span className="text-gray-400">/</span>
-        <h1 className="text-2xl font-bold text-gray-900">{bank.name}</h1>
+        <h1 className="text-2xl font-bold text-gray-900">{formatBankTitle(bank)}</h1>
+        <Badge variant={isBankOpen(bank) ? 'success' : 'danger'}>
+          {isBankOpen(bank) ? 'Модераторларға ашық' : '🔒 Жабық'}
+        </Badge>
+        <Button
+          variant="secondary"
+          className="text-xs ml-auto"
+          disabled={submitting}
+          onClick={() => void handleToggleLock()}
+        >
+          {isBankOpen(bank) ? 'Модераторлар үшін жабу' : 'Модераторларға ашу'}
+        </Button>
       </div>
 
       <div className="grid grid-cols-3 gap-4 mb-6">
@@ -120,8 +201,23 @@ export function TestBankDetailPage() {
       </div>
 
       <div className="flex items-center justify-between mb-4">
-        <div className="text-sm text-gray-500">
-          {bank.quarter} тоқсан, {bank.academicYear} ж.
+        <div className="flex items-center gap-4">
+          <div className="inline-flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Топтау">
+            {GROUP_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => setGroupBy(opt.value)}
+                aria-pressed={groupBy === opt.value}
+                className={`px-3 py-1 text-sm rounded-md cursor-pointer ${
+                  groupBy === opt.value
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
         {selectedTests.length > 0 && (
           <Button onClick={() => setCopyTests(selectedTests)}>
@@ -148,12 +244,31 @@ export function TestBankDetailPage() {
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Пән</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Автор</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Сұрақтар</th>
+                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Жасалған күні</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Мәртебе</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Әрекеттер</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
-              {tests.map((test) => (
+            {groups.map((group) => (
+            <tbody key={group.key} className="divide-y divide-gray-100">
+              {groupBy !== 'none' && (
+                <tr className="bg-blue-50/60">
+                  <td className="px-4 py-2">
+                    <input
+                      type="checkbox"
+                      checked={group.tests.every((t) => selectedIds.has(t.id))}
+                      onChange={() => toggleGroup(group.tests)}
+                      aria-label={`${group.label} тобын таңдау`}
+                      className="cursor-pointer"
+                    />
+                  </td>
+                  <td colSpan={7}className="px-4 py-2 text-sm font-semibold text-gray-700">
+                    {group.label}
+                    <span className="ml-2 font-normal text-gray-500">({group.tests.length})</span>
+                  </td>
+                </tr>
+              )}
+              {group.tests.map((test) => (
                 <tr key={test.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
                     <input
@@ -168,6 +283,12 @@ export function TestBankDetailPage() {
                   <td className="px-4 py-3 text-sm text-gray-500">{test.subject}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{getCreatorName(test.createdBy)}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{test.questionCount}</td>
+                  <td className="px-4 py-3 text-sm text-gray-500 whitespace-nowrap">
+                    {(() => {
+                      const created = toDate(test.createdAt)
+                      return created ? <span title={formatDateTime(created)}>{formatDate(created)}</span> : '—'
+                    })()}
+                  </td>
                   <td className="px-4 py-3">
                     <Badge variant={test.published ? 'success' : 'warning'}>
                       {test.published ? 'Жарияланған' : 'Жоба'}
@@ -206,6 +327,7 @@ export function TestBankDetailPage() {
                 </tr>
               ))}
             </tbody>
+            ))}
           </table>
         </div>
       ) : (

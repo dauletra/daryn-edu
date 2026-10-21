@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/context/ToastContext'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Badge } from '@/components/ui/Badge'
-import { getScoreVariant } from '@/utils/scoreUtils'
+import { getScoreVariant, getResultTotal } from '@/utils/scoreUtils'
 import { formatDuration } from '@/utils/timeUtils'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -231,7 +231,7 @@ export function TestResultsPage() {
                         <span className="text-sm text-gray-500">{result.quarter}</span>
                         <span className="text-sm">
                           <Badge variant={getScoreVariant(result.score)}>
-                            {result.correctCount} / {result.questionIds.length} &middot; {result.score}%
+                            {result.correctCount} / {getResultTotal(result)} &middot; {result.score}%
                           </Badge>
                         </span>
                         <span className="text-sm text-gray-500">
@@ -278,6 +278,7 @@ export function TestResultsPage() {
                             const answer = result.answers.find((a) => a.questionId === qId)
                             if (!question) return null
                             const isCorrect = answer?.correct ?? false
+                            const isVoided = answer?.voided ?? false
 
                             // Show everything in the student's shuffled view context
                             const shuffledQ = result.shuffledQuestions?.find((q) => q.id === qId)
@@ -293,17 +294,22 @@ export function TestResultsPage() {
                               <div
                                 key={qId}
                                 className={`p-3 rounded-lg text-sm ${
-                                  isCorrect ? 'bg-green-50' : 'bg-red-50'
+                                  isVoided ? 'bg-gray-100' : isCorrect ? 'bg-green-50' : 'bg-red-50'
                                 }`}
                               >
+                                {isVoided && (
+                                  <div className="mb-1">
+                                    <Badge variant="warning">Есептен шығарылған — бағаға әсер етпейді</Badge>
+                                  </div>
+                                )}
                                 <p className="font-medium text-gray-900 mb-1"><MathText text={question.text} /></p>
                                 <div className="flex gap-4 flex-wrap">
-                                  <span className={isCorrect ? 'text-green-700' : 'text-red-700'}>
+                                  <span className={isVoided ? 'text-gray-600' : isCorrect ? 'text-green-700' : 'text-red-700'}>
                                     Оқушы жауабы: {selectedIdx >= 0
                                       ? <>{String.fromCharCode(65 + selectedIdx)}. <MathText text={shuffledQ?.options[selectedIdx] ?? question.options[selectedIdx]} /></>
                                       : 'Жауапсыз'}
                                   </span>
-                                  {!isCorrect && (
+                                  {!isCorrect && !isVoided && (
                                     <span className="text-green-700">
                                       Дұрыс: {String.fromCharCode(65 + safeCorrectPos)}. <MathText text={shuffledQ?.options[safeCorrectPos] ?? question.options[question.correctIndex]} />
                                     </span>

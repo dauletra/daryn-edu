@@ -110,11 +110,13 @@ export const copyTests = onCall(
         for (let i = 0; i < questionDocs.length; i += BATCH_LIMIT) {
           const batch = db.batch();
           for (const q of questionDocs.slice(i, i + BATCH_LIMIT)) {
-            const { text, options, correctIndex } = q.data();
+            const { text, options, correctIndex, voided } = q.data();
             batch.set(newRef.collection("questions").doc(), {
               text,
               options,
               correctIndex,
+              // A voided question stays voided in the copy until the author restores it
+              ...(voided === true && { voided: true }),
               createdAt: q.data().createdAt ?? FieldValue.serverTimestamp(),
             });
           }

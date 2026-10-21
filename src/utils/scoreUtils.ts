@@ -7,6 +7,11 @@
  * ≤ 39%  → grade 2 (red)
  */
 
+/** Questions a result is graded out of: voided ones are excluded (old results have no `total`). */
+export function getResultTotal(result: { total?: number; questionIds: string[] }): number {
+  return result.total ?? result.questionIds.length
+}
+
 /** Returns numeric grade 2–5 for a given score percent. */
 export function getGrade(score: number): number {
   return score >= 85 ? 5 : score >= 65 ? 4 : score >= 40 ? 3 : 2

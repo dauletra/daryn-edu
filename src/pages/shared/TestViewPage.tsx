@@ -124,7 +124,12 @@ export function TestViewPage({ backTo, backLabel }: TestViewPageProps) {
       {questions && questions.length > 0 ? (
         <div className="flex flex-col gap-3">
           {questions.map((q, idx) => (
-            <div key={q.id} className="bg-white rounded-xl shadow-sm p-4">
+            <div key={q.id} className={`rounded-xl shadow-sm p-4 ${q.voided ? 'bg-gray-100' : 'bg-white'}`}>
+              {q.voided && (
+                <div className="mb-2">
+                  <Badge variant="warning">Есептен шығарылған — бағаға әсер етпейді</Badge>
+                </div>
+              )}
               <p className="text-sm font-medium text-gray-900">
                 <span className="text-gray-400 mr-2">#{idx + 1}</span>
                 <MathText text={q.text} />

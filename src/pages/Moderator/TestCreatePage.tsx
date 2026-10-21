@@ -8,6 +8,7 @@ import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import type { ClassLevel } from '@/types'
 import { LANGUAGES } from '@/types'
 
@@ -17,10 +18,16 @@ export function TestCreatePage() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const { showSuccess, showError } = useToast()
-  const { selectedBankId, selectedBank } = useBank()
+  const { banks, selectedBankId, loading: loadingBanks } = useBank()
   const { data: subjects, loading: loadingSubjects } = useFirestoreQuery(() => getSubjects())
 
-  const testBankId = selectedBankId
+  // Only banks the admin opened; preselect the header's bank when it's one of them
+  const openBanks = banks.filter(isBankOpen)
+  const [bankChoice, setBankChoice] = useState<string | null>(null)
+  const isOpenId = (id: string | null) => !!id && openBanks.some((b) => b.id === id)
+  const testBankId = isOpenId(bankChoice)
+    ? bankChoice!
+    : isOpenId(selectedBankId) ? selectedBankId : openBanks[0]?.id ?? ''
   const [subjectId, setSubjectId] = useState('')
   const [classLevel, setClassLevel] = useState<ClassLevel>(10)
   const [language, setLanguage] = useState('ru')
@@ -37,6 +44,7 @@ export function TestCreatePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const newErrors: Record<string, string> = {}
+    if (!testBankId) newErrors.bank = 'Тест банкін таңдаңыз'
     if (!subjectId) newErrors.subject = 'Пәнді таңдаңыз'
     if (!language.trim()) newErrors.language = 'Тілді көрсетіңіз'
     if (!variantNumber || Number(variantNumber) < 1) newErrors.variantNumber = 'Нұсқа нөмірін көрсетіңіз'
@@ -77,20 +85,40 @@ export function TestCreatePage() {
     }
   }
 
-  if (loadingSubjects) return <LoadingSpinner />
+  if (loadingSubjects || loadingBanks) return <LoadingSpinner />
+
+  if (openBanks.length === 0) {
+    return (
+      <div className="max-w-lg">
+        <h1 className="text-2xl font-bold text-gray-900 mb-6">Тест жасау</h1>
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-sm text-amber-800">
+          <p className="font-medium">Тест жасауға ашық банк жоқ.</p>
+          <p className="mt-1">Әкімшіге хабарласыңыз.</p>
+          <Button variant="secondary" className="mt-4" onClick={() => navigate('/moderator/tests')}>
+            Тесттерге оралу
+          </Button>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-lg">
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Тест жасау</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 bg-white rounded-xl shadow-sm p-6">
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-gray-700">Тест банкі</label>
-          <div className="px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-sm text-gray-700">
-            {selectedBank
-              ? `${selectedBank.name} · ${selectedBank.quarter} тоқс. · ${selectedBank.academicYear}–${selectedBank.academicYear + 1}`
-              : <span className="text-gray-400">Банк таңдалмаған</span>
-            }
-          </div>
+        <div className="flex flex-col gap-1 rounded-lg border-2 border-blue-300 bg-blue-50 p-3">
+          <label className="text-sm font-semibold text-blue-900">Тест банкі</label>
+          <select
+            value={testBankId}
+            onChange={(e) => setBankChoice(e.target.value)}
+            className="px-3 py-2 border border-blue-300 rounded-lg bg-white font-medium text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            {openBanks.map((b) => (
+              <option key={b.id} value={b.id}>{formatBankTitle(b)}</option>
+            ))}
+          </select>
+          <p className="text-xs text-blue-800">Тест осы банкте жасалады — дұрыс таңдалғанын тексеріңіз.</p>
+          {errors.bank && <p className="text-sm text-red-600">{errors.bank}</p>}
         </div>
 
         <div className="flex flex-col gap-1">

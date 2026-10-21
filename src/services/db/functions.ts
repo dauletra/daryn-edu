@@ -127,6 +127,30 @@ export async function copyTestsFn(testIds: string[], targetBankId: string): Prom
   return result.data
 }
 
+// ---- Fix a question of a test in use (answer key / void) ----
+
+export type AmendQuestionParams =
+  | { testId: string; questionId: string; action: 'setCorrect'; correctIndex: number }
+  | { testId: string; questionId: string; action: 'void' | 'restore' }
+
+export interface AmendQuestionResponse {
+  /** Completed results regraded. */
+  regraded: number
+  /** In-progress attempts with this question: graded with the new key on submit. */
+  pending: number
+  /** Non-voided questions left in the test. */
+  activeQuestions: number
+}
+
+const amendQuestionCallable = httpsCallable<AmendQuestionParams, AmendQuestionResponse>(
+  functions, 'amendQuestion', { timeout: 120000 }
+)
+
+export async function amendQuestionFn(params: AmendQuestionParams): Promise<AmendQuestionResponse> {
+  const result = await amendQuestionCallable(params)
+  return result.data
+}
+
 // ---- AI settings (admin only) ----
 
 export interface AiSettings {

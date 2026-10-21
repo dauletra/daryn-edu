@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useState, useEffect } from 'react'
 import { isStudent, type TestResult, type Test } from '@/types'
+import { getResultTotal } from '@/utils/scoreUtils'
 
 interface TestWithStatus {
   test: Test
@@ -109,7 +110,7 @@ export function StudentTestsPage() {
                   )}
                   {status === 'completed' && (
                     <span className="text-2xl font-bold text-gray-700">
-                      {result!.correctCount}/{test.questionCount}
+                      {result!.correctCount}/{getResultTotal(result!)}
                     </span>
                   )}
                 </div>

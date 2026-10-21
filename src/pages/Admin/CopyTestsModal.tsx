@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { copyTestsFn } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
-import { formatTestTitle } from '@/utils/testTitle'
+import { formatTestTitle, formatBankTitle } from '@/utils/testTitle'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import type { Test, TestBank } from '@/types'
@@ -62,7 +62,7 @@ export function CopyTestsModal({ tests, banks, onClose, onCopied }: CopyTestsMod
           <option value="">Банкті таңдаңыз</option>
           {targetBanks.map((b) => (
             <option key={b.id} value={b.id}>
-              {b.name} ({b.quarter} тоқсан, {b.academicYear} ж.)
+              {formatBankTitle(b)}
             </option>
           ))}
         </select>

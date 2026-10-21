@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { formatTestTitle } from '@/utils/testTitle'
+import { formatTestTitle, isBankOpen } from '@/utils/testTitle'
 import { useAuth } from '@/hooks/useAuth'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getTestsByBank, updateTest, deleteTest, getQuestionsCount, getClasses, getUsers } from '@/services/db'
@@ -29,7 +29,9 @@ export function TestsPage() {
 
   const getModeratorName = (uid: string) => moderators?.find((m) => m.uid === uid)?.name ?? '—'
 
-  const isTestAssigned = (testId: string) => classes?.some((cls) => cls.assignedTests?.includes(testId)) ?? false
+  const bankOpen = isBankOpen(selectedBank)
+
+  const isTestAssigned =(testId: string) => classes?.some((cls) => cls.assignedTests?.includes(testId)) ?? false
 
   const handlePublish = async (testId: string, publish: boolean) => {
     try {
@@ -75,7 +77,7 @@ export function TestsPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Тесттер</h1>
-        {selectedBankId && (
+        {selectedBankId && bankOpen && (
           <Link to={`/moderator/tests/new?bankId=${selectedBankId}`}>
             <Button>Тест жасау</Button>
           </Link>
@@ -105,6 +107,13 @@ export function TestsPage() {
                 <div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Барлық тесттер</div>
                 <div className="font-semibold text-gray-900">{tests?.length ?? 0}</div>
               </div>
+            </div>
+          )}
+
+          {selectedBank && !bankOpen && (
+            <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-6 text-sm text-amber-800">
+              🔒 Бұл банк әкімші тарапынан жабылған: тесттерді тек қарауға болады.
+              Өзгерту қажет болса, әкімшіге хабарласыңыз.
             </div>
           )}
 
@@ -139,29 +148,37 @@ export function TestsPage() {
                             </div>
                           </div>
                           <div className="flex items-center gap-2 flex-wrap justify-end">
-                            <Link to={`/moderator/tests/${test.id}/edit`}>
-                              <Button variant="secondary" className="text-xs">
-                                {test.published ? 'Параметрлер' : 'Өңдеу'}
-                              </Button>
-                            </Link>
-                            {test.published ? (
-                              <>
-                                <Button variant="secondary" className="text-xs" onClick={() => void handlePublish(test.id, false)}>
-                                  Алу
-                                </Button>
-                                <Link to={`/moderator/tests/${test.id}/view`}>
-                                  <Button variant="secondary" className="text-xs">Қарау</Button>
-                                </Link>
-                              </>
+                            {!bankOpen ? (
+                              <Link to={`/moderator/tests/${test.id}/view`}>
+                                <Button variant="secondary" className="text-xs">Қарау</Button>
+                              </Link>
                             ) : (
-                              <Button variant="secondary" className="text-xs" onClick={() => void handlePublish(test.id, true)}>
-                                Жариялау
-                              </Button>
+                              <>
+                                <Link to={`/moderator/tests/${test.id}/edit`}>
+                                  <Button variant="secondary" className="text-xs">
+                                    {test.published ? 'Параметрлер' : 'Өңдеу'}
+                                  </Button>
+                                </Link>
+                                {test.published ? (
+                                  <>
+                                    <Button variant="secondary" className="text-xs" onClick={() => void handlePublish(test.id, false)}>
+                                      Алу
+                                    </Button>
+                                    <Link to={`/moderator/tests/${test.id}/view`}>
+                                      <Button variant="secondary" className="text-xs">Қарау</Button>
+                                    </Link>
+                                  </>
+                                ) : (
+                                  <Button variant="secondary" className="text-xs" onClick={() => void handlePublish(test.id, true)}>
+                                    Жариялау
+                                  </Button>
+                                )}
+                              </>
                             )}
                             <Link to={`/moderator/tests/${test.id}/results`}>
                               <Button variant="secondary" className="text-xs">Нәтижелер</Button>
                             </Link>
-                            {!test.published && (
+                            {bankOpen && !test.published && (
                               <Button variant="danger" className="text-xs" onClick={() => setConfirmDelete(test.id)}>
                                 Жою
                               </Button>

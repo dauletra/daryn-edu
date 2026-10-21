@@ -130,7 +130,7 @@ export function StudentsPage() {
     if (!editingStudent) return
     setSubmitting(true)
     try {
-      const newName = name.trim()
+      const newName = name.replace(/\s+/g, ' ').trim()
       const newClassId = classId
 
       if (newName !== editingStudent.name) {

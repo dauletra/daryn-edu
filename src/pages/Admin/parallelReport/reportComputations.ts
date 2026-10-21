@@ -194,6 +194,15 @@ function computeOverall(
   }
 }
 
+/**
+ * Only results of students on the class rosters: transferred/deleted students keep their
+ * results in the bank, and counting them made "took" exceed "total" (e.g. 68 of 66).
+ */
+function resultsOfStudents(results: TestResult[], students: StudentUser[]): TestResult[] {
+  const ids = new Set(students.map((s) => s.uid))
+  return results.filter((r) => ids.has(r.studentId))
+}
+
 interface ComputeParallelInput {
   bankTitle: string
   period: string
@@ -210,16 +219,17 @@ export function computeParallelReport(input: ComputeParallelInput): ReportPayloa
     (c) => c.classLevel === input.classLevel
   )
   const studentsInLevel = studentsOfClasses(classesInLevel, input.students)
+  const results = resultsOfStudents(input.results, studentsInLevel)
   return {
     scope: 'parallel',
     bankTitle: input.bankTitle,
     classLevel: input.classLevel,
     period: input.period,
-    overall: computeOverall(input.results, studentsInLevel),
-    byClass: computeByClass(input.results, classesInLevel, studentsInLevel),
-    bySubject: computeBySubject(input.results),
-    byClassSubject: computeByClassSubject(input.results, classesInLevel),
-    byStudent: computeByStudent(input.results, studentsInLevel, classesInLevel),
+    overall: computeOverall(results, studentsInLevel),
+    byClass: computeByClass(results, classesInLevel, studentsInLevel),
+    bySubject: computeBySubject(results),
+    byClassSubject: computeByClassSubject(results, classesInLevel),
+    byStudent: computeByStudent(results, studentsInLevel, classesInLevel),
   }
 }
 
@@ -245,10 +255,11 @@ export interface BankReportPayload extends ReportPayload {
 export function computeBankReport(input: ComputeBankInput): BankReportPayload {
   const classes = classesOfYear(input.classes, input.academicYear)
   const students = studentsOfClasses(classes, input.students)
+  const results = resultsOfStudents(input.results, students)
   const levels: ClassLevel[] = [7, 8, 9, 10, 11]
   const byParallel = levels
     .map((level) => {
-      const levelResults = input.results.filter((r) => r.classLevel === level)
+      const levelResults = results.filter((r) => r.classLevel === level)
       if (levelResults.length === 0) return null
       return {
         classLevel: level,
@@ -263,11 +274,11 @@ export function computeBankReport(input: ComputeBankInput): BankReportPayload {
     scope: 'bank',
     bankTitle: input.bankTitle,
     period: input.period,
-    overall: computeOverall(input.results, students),
-    byClass: computeByClass(input.results, classes, students),
-    bySubject: computeBySubject(input.results),
-    byClassSubject: computeByClassSubject(input.results, classes),
-    byStudent: computeByStudent(input.results, students, classes),
+    overall: computeOverall(results, students),
+    byClass: computeByClass(results, classes, students),
+    bySubject: computeBySubject(results),
+    byClassSubject: computeByClassSubject(results, classes),
+    byStudent: computeByStudent(results, students, classes),
     byParallel,
   }
 }

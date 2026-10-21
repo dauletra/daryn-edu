@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Timestamp } from 'firebase/firestore'
 import { Modal } from '@/components/ui/Modal'
 import type { TestEvent, TestEventType } from '@/types'
+import { toDate } from '@/utils/date'
 
 /** Human-readable Kazakh label for each audit-event type. */
 const EVENT_LABELS: Record<TestEventType, string> = {
@@ -34,14 +35,6 @@ interface TestViolationsProps {
   events?: TestEvent[]
   studentName?: string
   startedAt?: Timestamp | Date
-}
-
-/** Hides Timestamp.toDate() vs Date detection. */
-function toDate(t: Timestamp | Date | undefined): Date | null {
-  if (!t) return null
-  if (t instanceof Date) return t
-  if (typeof (t as Timestamp).toDate === 'function') return (t as Timestamp).toDate()
-  return null
 }
 
 function formatTime(d: Date): string {

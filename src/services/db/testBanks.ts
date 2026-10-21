@@ -29,6 +29,7 @@ export async function createTestBank(data: {
   name: string
   quarter: 1 | 2 | 3 | 4
   academicYear: number
+  locked: boolean
 }): Promise<string> {
   const docRef = await addDoc(collection(db, 'testBanks'), {
     ...data,
@@ -39,7 +40,7 @@ export async function createTestBank(data: {
 
 export async function updateTestBank(
   id: string,
-  data: Partial<Pick<TestBank, 'name' | 'quarter' | 'academicYear'>>
+  data: Partial<Pick<TestBank, 'name' | 'quarter' | 'academicYear' | 'locked'>>
 ): Promise<void> {
   await updateDoc(doc(db, 'testBanks', id), data)
 }

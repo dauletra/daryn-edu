@@ -7,10 +7,11 @@ import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { getGrade, getScoreColor, getGradeColor } from '@/utils/scoreUtils'
+import { getGrade, getScoreColor, getGradeColor, getResultTotal } from '@/utils/scoreUtils'
 import { formatDuration } from '@/utils/timeUtils'
 import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 import type { TestResult, AppUser } from '@/types'
+import { ParentReportsModal } from './ParentReportsModal'
 
 export function AdminResultsPage() {
   const { user } = useAuth()
@@ -23,6 +24,8 @@ export function AdminResultsPage() {
   const [filterSubjectId, setFilterSubjectId] = useState('')
   const [confirmReset, setConfirmReset] = useState<{ studentId: string; studentName: string; testId: string } | null>(null)
   const [resetting, setResetting] = useState(false)
+  const [parentReportsOpen, setParentReportsOpen] = useState(false)
+  const isAdmin = user?.role === 'admin'
 
   // Reset class/subject filters when bank changes
   useEffect(() => {
@@ -143,6 +146,16 @@ export function AdminResultsPage() {
           </div>
         )}
 
+        {/* Parent reports — admin only (page is shared with moderators) */}
+        {isAdmin && filterClassId && selectedBank && !loadingResults && activeSubjects.length > 0 && (
+          <button
+            onClick={() => setParentReportsOpen(true)}
+            className="ml-auto px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
+          >
+            Ата-аналарға есеп
+          </button>
+        )}
+
         {/* Export button */}
         {filterClassId && selectedBank && !loadingResults && activeSubjects.length > 0 && (
           <button
@@ -157,7 +170,7 @@ export function AdminResultsPage() {
                 activeSubjects,
               })
             })()}
-            className="ml-auto px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
+            className={`${isAdmin ? '' : 'ml-auto '}px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer`}
           >
             Excel-ге экспорт
           </button>
@@ -199,6 +212,19 @@ export function AdminResultsPage() {
           <Button variant="danger" isLoading={resetting} onClick={() => void handleReset()}>Қалпына келтіру</Button>
         </div>
       </Modal>
+
+      {isAdmin && selectedBank && filterClassId && (
+        <ParentReportsModal
+          isOpen={parentReportsOpen}
+          onClose={() => setParentReportsOpen(false)}
+          bank={selectedBank}
+          className={selectedClass?.name ?? filterClassId}
+          classStudents={classStudents}
+          bankResults={classResults ?? []}
+          classId={filterClassId}
+          activeSubjects={activeSubjects}
+        />
+      )}
     </div>
   )
 }
@@ -229,7 +255,7 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
     const map = new Map<string, number>()
     for (const r of bankResults) {
       const cur = map.get(r.subjectId) ?? 0
-      map.set(r.subjectId, Math.max(cur, r.questionIds.length))
+      map.set(r.subjectId, Math.max(cur, getResultTotal(r)))
     }
     return map
   }, [bankResults])
@@ -242,7 +268,7 @@ function ClassView({ bankResults, activeSubjects, classStudents }: ClassViewProp
         let totalQuestions = 0
         for (const r of bySubject.values()) {
           totalCorrect += r.correctCount
-          totalQuestions += r.questionIds.length
+          totalQuestions += getResultTotal(r)
         }
         const totalPct = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : null
         return { student, bySubject, totalCorrect, totalQuestions, totalPct }
@@ -363,7 +389,7 @@ function SubjectView({ bankResults, subjectId, className, classStudents, canRese
 
   const subjectTotal = useMemo(() => {
     let max = 0
-    for (const r of resultMap.values()) max = Math.max(max, r.questionIds.length)
+    for (const r of resultMap.values()) max = Math.max(max, getResultTotal(r))
     return max > 0 ? max : null
   }, [resultMap])
 

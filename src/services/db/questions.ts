@@ -80,7 +80,8 @@ export async function deleteQuestion(testId: string, questionId: string): Promis
   await deleteDoc(doc(db, 'tests', testId, 'questions', questionId))
 }
 
+/** Questions students can get: voided ones are excluded. */
 export async function getQuestionsCount(testId: string): Promise<number> {
   const snap = await getDocs(collection(db, 'tests', testId, 'questions'))
-  return snap.size
+  return snap.docs.filter((d) => d.data().voided !== true).length
 }

@@ -1,7 +1,10 @@
 import { useBank } from '@/context/BankContext'
+import { useAuth } from '@/hooks/useAuth'
+import { formatBankTitle, isBankOpen } from '@/utils/testTitle'
 
 export function BankHeader() {
-  const { banks, selectedBankId, setSelectedBankId, loading } = useBank()
+  const { user } = useAuth()
+  const { banks, selectedBankId, selectedBank, setSelectedBankId, switchedTo, dismissSwitchNotice, loading } = useBank()
 
   if (loading) return null
 
@@ -14,21 +17,41 @@ export function BankHeader() {
   }
 
   return (
-    <div className="bg-white border-b border-gray-200 px-6 py-2.5 flex items-center gap-3">
-      <span className="text-xs font-medium text-gray-400 uppercase tracking-wide shrink-0">
-        Тест банкі
-      </span>
-      <select
-        value={selectedBankId}
-        onChange={(e) => setSelectedBankId(e.target.value)}
-        className="px-2.5 py-1 text-sm font-medium text-gray-800 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-      >
-        {banks.map((b) => (
-          <option key={b.id} value={b.id}>
-            {b.name} — {b.quarter} тоқс. {b.academicYear}–{b.academicYear + 1}
-          </option>
-        ))}
-      </select>
-    </div>
+    <>
+      <div className="bg-white border-b border-gray-200 px-6 py-2.5 flex items-center gap-3">
+        <span className="text-xs font-medium text-gray-400 uppercase tracking-wide shrink-0">
+          Тест банкі
+        </span>
+        <select
+          value={selectedBankId}
+          onChange={(e) => setSelectedBankId(e.target.value)}
+          className="px-2.5 py-1 text-sm font-medium text-gray-800 bg-white border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+        >
+          {banks.map((b) => (
+            <option key={b.id} value={b.id}>
+              {isBankOpen(b) ? '' : '🔒 '}{formatBankTitle(b)}
+            </option>
+          ))}
+        </select>
+        {selectedBank && !isBankOpen(selectedBank) && (
+          <span className="text-xs text-gray-500">
+            {user?.role === 'moderator' ? '🔒 Жабық — тек қарауға болады' : '🔒 Модераторлар үшін жабық'}
+          </span>
+        )}
+      </div>
+      {switchedTo && (
+        <div className="bg-blue-50 border-b border-blue-200 px-6 py-2.5 flex items-center gap-3">
+          <span className="text-sm text-blue-800">
+            Тест банкі ауысты: <strong>{formatBankTitle(switchedTo)}</strong>. Жаңа тесттер осы банкте жасалады.
+          </span>
+          <button
+            onClick={dismissSwitchNotice}
+            className="ml-auto text-sm font-medium text-blue-700 hover:text-blue-900 cursor-pointer"
+          >
+            Түсінікті
+          </button>
+        </div>
+      )}
+    </>
   )
 }

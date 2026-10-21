@@ -40,23 +40,38 @@ export function shuffleOptions(options: string[]): { shuffled: string[]; map: nu
   };
 }
 
-/**
- * Server-side grading helper.
- * Uses optionsMap to convert shuffled selectedIndex back to original before comparing.
- */
-export async function gradeAnswers(
-  testId: string,
-  questionIds: string[],
-  answers: { questionId: string; selectedIndex: number }[],
-  optionsMap?: Record<string, number[]>
-): Promise<{
+/** Answer key of one question. A voided question is excluded from grading (and from the total). */
+export interface QuestionKey {
+  correctIndex: number;
+  voided: boolean;
+}
+
+export function toQuestionKey(data: DocumentData): QuestionKey {
+  return { correctIndex: data.correctIndex, voided: data.voided === true };
+}
+
+export interface GradedAnswer {
+  questionId: string;
+  selectedIndex: number;
+  correct: boolean;
+  voided?: true;
+}
+
+export interface GradeResult {
   correctCount: number;
   score: number;
+  /** Graded questions: questionIds without voided ones. */
   total: number;
   wrongQuestionIds: string[];
-  gradedAnswers: { questionId: string; selectedIndex: number; correct: boolean }[];
-}> {
-  const correctMap = new Map<string, number>();
+  gradedAnswers: GradedAnswer[];
+}
+
+/** Answer keys for the given questions of a test. */
+export async function loadQuestionKeys(
+  testId: string,
+  questionIds: string[]
+): Promise<Map<string, QuestionKey>> {
+  const keys = new Map<string, QuestionKey>();
   const CHUNK_SIZE = 30;
   for (let i = 0; i < questionIds.length; i += CHUNK_SIZE) {
     const chunk = questionIds.slice(i, i + CHUNK_SIZE);
@@ -67,15 +82,29 @@ export async function gradeAnswers(
       .where(FieldPath.documentId(), "in", chunk)
       .get();
     for (const d of snap.docs) {
-      correctMap.set(d.id, d.data().correctIndex);
+      keys.set(d.id, toQuestionKey(d.data()));
     }
   }
+  return keys;
+}
 
-  const total = questionIds.length;
-  const gradedAnswers = questionIds.map((qId) => {
+/**
+ * Pure grading against loaded answer keys.
+ * Uses optionsMap to convert shuffled selectedIndex back to original before comparing.
+ */
+export function scoreAnswers(
+  questionIds: string[],
+  answers: AnswerInput[],
+  optionsMap: Record<string, number[]> | undefined,
+  keys: Map<string, QuestionKey>
+): GradeResult {
+  const gradedAnswers: GradedAnswer[] = questionIds.map((qId) => {
     const answer = answers.find((a) => a.questionId === qId);
     const selectedIndex = answer?.selectedIndex ?? -1;
-    const correctIndex = correctMap.get(qId);
+    const key = keys.get(qId);
+    if (key?.voided) {
+      return { questionId: qId, selectedIndex, correct: false, voided: true };
+    }
     const qMap = optionsMap?.[qId];
 
     let originalSelectedIndex = selectedIndex;
@@ -86,17 +115,30 @@ export async function gradeAnswers(
     return {
       questionId: qId,
       selectedIndex,
-      correct: correctIndex !== undefined && originalSelectedIndex === correctIndex,
+      correct: key !== undefined && originalSelectedIndex === key.correctIndex,
     };
   });
 
-  const correctCount = gradedAnswers.filter((a) => a.correct).length;
+  const graded = gradedAnswers.filter((a) => !a.voided);
+  const total = graded.length;
+  const correctCount = graded.filter((a) => a.correct).length;
   const score = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-  const wrongQuestionIds = gradedAnswers
+  const wrongQuestionIds = graded
     .filter((a) => !a.correct)
     .map((a) => a.questionId);
 
   return { correctCount, score, total, wrongQuestionIds, gradedAnswers };
+}
+
+/** Server-side grading helper: loads answer keys and grades. */
+export async function gradeAnswers(
+  testId: string,
+  questionIds: string[],
+  answers: AnswerInput[],
+  optionsMap?: Record<string, number[]>
+): Promise<GradeResult> {
+  const keys = await loadQuestionKeys(testId, questionIds);
+  return scoreAnswers(questionIds, answers, optionsMap, keys);
 }
 
 interface AnswerInput {
@@ -138,6 +180,7 @@ export async function completeResult(
     submittedAt: FieldValue.serverTimestamp(),
     correctCount,
     score,
+    total,
     wrongQuestionIds,
     ...(lateWriteMs !== null && {
       events: FieldValue.arrayUnion({

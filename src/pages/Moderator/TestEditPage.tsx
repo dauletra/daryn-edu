@@ -10,17 +10,21 @@ import {
   updateTest,
   getActiveResultsForTest,
   getSubjects,
+  amendQuestionFn,
 } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { QuestionForm } from './QuestionForm'
 import { AIQuestionGenerator } from './AIQuestionGenerator'
 import { MathText } from '@/components/ui/MathText'
-import { generateTestTitle } from '@/utils/testTitle'
-import type { ClassLevel } from '@/types'
+import { generateTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
+import { useAuth } from '@/hooks/useAuth'
+import { useBank } from '@/context/BankContext'
+import type { ClassLevel, Question } from '@/types'
 import { LANGUAGES } from '@/types'
 
 const CLASS_LEVELS: ClassLevel[] = [7, 8, 9, 10, 11]
@@ -33,6 +37,8 @@ interface TestEditPageProps {
 export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тесттерге оралу' }: TestEditPageProps = {}) {
   const { id: testId } = useParams<{ id: string }>()
   const { showSuccess, showError } = useToast()
+  const { user } = useAuth()
+  const { banks, loading: loadingBanks } = useBank()
 
   const { data: test, loading: loadingTest, refetch: refetchTest } = useFirestoreQuery(
     () => getTest(testId!),
@@ -49,6 +55,11 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
   const [editMetaOpen, setEditMetaOpen] = useState(false)
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+
+  // Fixing a question of a test in use: answer key / void / restore (regrades results on the server)
+  const [amendTarget, setAmendTarget] = useState<{ question: Question; action: 'setCorrect' | 'void' | 'restore' } | null>(null)
+  const [amendCorrectIndex, setAmendCorrectIndex] = useState(0)
+  const [amending, setAmending] = useState(false)
 
   // Meta edit fields
   const [editSubjectId, setEditSubjectId] = useState('')
@@ -147,11 +158,53 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
     }
   }
 
-  if (loadingTest || loadingQuestions) return <LoadingSpinner />
+  const openAmend = (question: Question, action: 'setCorrect' | 'void' | 'restore') => {
+    setAmendCorrectIndex(question.correctIndex)
+    setAmendTarget({ question, action })
+  }
+
+  const handleAmend = async () => {
+    if (!testId || !test || !amendTarget) return
+    const { question, action } = amendTarget
+    setAmending(true)
+    try {
+      const res = await amendQuestionFn(
+        action === 'setCorrect'
+          ? { testId, questionId: question.id, action, correctIndex: amendCorrectIndex }
+          : { testId, questionId: question.id, action }
+      )
+      showSuccess(
+        `Сақталды. Қайта есептелген нәтижелер: ${res.regraded}` +
+          (res.pending > 0 ? `. Тест өтіп жатқандар (${res.pending}) тапсырғанда жаңа кілтпен бағаланады` : '')
+      )
+      if (res.activeQuestions < test.questionCount) {
+        showError(
+          `Белсенді сұрақтар (${res.activeQuestions}) оқушыға берілетін саннан (${test.questionCount}) аз: ` +
+            `тестті жаңа бастаған оқушылар ${res.activeQuestions} сұрақ алады`
+        )
+      }
+      setAmendTarget(null)
+      refetchQuestions()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setAmending(false)
+    }
+  }
+
+  if (loadingTest || loadingQuestions || loadingBanks) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
 
-  const bankCount = questions?.length ?? 0
+  const voidedCount = questions?.filter((q) => q.voided).length ?? 0
+  // Questions students can get: voided ones are not given out
+  const bankCount = (questions?.length ?? 0) - voidedCount
   const isPublished = test.published
+  // Admin closed the bank: moderators only look (admin still edits)
+  const testBank = banks.find((b) => b.id === test.testBankId)
+  const isLocked = user?.role === 'moderator' && !!testBank && !isBankOpen(testBank)
+  const canEditQuestions = !isPublished && !isLocked
+  // Answer-key fix and voiding regrade results, so they stay available on a published test
+  const canAmend = !isLocked
 
   return (
     <div>
@@ -166,29 +219,47 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
             {test.subject} &middot; {test.timeLimit} мин &middot; оқушыға {test.questionCount} сұрақ
           </p>
         </div>
-        <Button variant="secondary" onClick={openEditMeta}>
-          Тест параметрлері
-        </Button>
+        {!isLocked && (
+          <Button variant="secondary" onClick={openEditMeta}>
+            Тест параметрлері
+          </Button>
+        )}
       </div>
 
-      {isPublished && (
+      {isLocked && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4 text-sm text-amber-800">
+          🔒 Тест банкі ({formatBankTitle(testBank)}) әкімші тарапынан жабылған: тестті тек қарауға болады.
+          Өзгерту қажет болса, әкімшіге хабарласыңыз.
+        </div>
+      )}
+
+      {isPublished && !isLocked && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4 text-sm text-amber-800">
           Тест жарияланған. Сұрақтардың мәтінін өзгерту үшін алдымен жарияланымнан алыңыз. Параметрлерді өзгертуге болады.
+          <div className="mt-1">
+            Сұрақта қате табылса, жарияланымнан алмай-ақ дұрыс жауапты түзетуге немесе сұрақты есептен шығаруға болады:
+            нәтижелер автоматты түрде қайта есептеледі.
+          </div>
         </div>
       )}
 
       {/* Bank counter */}
       <div className="bg-blue-50 rounded-lg px-4 py-3 mb-4 text-sm text-blue-700">
         Банкте: <strong>{bankCount}</strong> сұрақ, оқушы алады: <strong>{test.questionCount}</strong>
-        {!isPublished && bankCount < test.questionCount && (
+        {voidedCount > 0 && (
+          <span className="ml-2 text-gray-600">(есептен шығарылған: {voidedCount})</span>
+        )}
+        {bankCount < test.questionCount && (canEditQuestions || voidedCount > 0) && (
           <span className="text-red-600 ml-2">
-            (жариялау үшін сұрақтар жеткіліксіз)
+            {canEditQuestions
+              ? '(жариялау үшін сұрақтар жеткіліксіз)'
+              : `(жаңа бастаған оқушылар ${bankCount} сұрақ алады)`}
           </span>
         )}
       </div>
 
       {/* AI Generator toggle */}
-      {!isPublished && (
+      {canEditQuestions && (
         <div className="mb-6">
           <Button
             variant={showAIGenerator ? 'secondary' : 'primary'}
@@ -199,7 +270,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
         </div>
       )}
 
-      {!isPublished && showAIGenerator && testId && (
+      {canEditQuestions && showAIGenerator && testId && (
         <div className="mb-6">
           <AIQuestionGenerator
             testId={testId}
@@ -214,12 +285,12 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       {/* Questions list */}
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-semibold text-gray-900">Сұрақтар банкі</h2>
-        {!isPublished && !showAddForm && (
+        {canEditQuestions && !showAddForm && (
           <Button onClick={() => setShowAddForm(true)}>Қолмен сұрақ қосу</Button>
         )}
       </div>
 
-      {!isPublished && showAddForm && (
+      {canEditQuestions && showAddForm && (
         <div className="mb-4">
           <QuestionForm onSubmit={handleAddQuestion} onCancel={() => setShowAddForm(false)} />
         </div>
@@ -228,8 +299,8 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       {questions && questions.length > 0 ? (
         <div className="flex flex-col gap-3">
           {questions.map((q, idx) => (
-            <div key={q.id} className="bg-white rounded-xl shadow-sm p-4">
-              {!isPublished && editingQuestionId === q.id ? (
+            <div key={q.id} className={`rounded-xl shadow-sm p-4 ${q.voided ? 'bg-gray-100' : 'bg-white'}`}>
+              {canEditQuestions && editingQuestionId === q.id ? (
                 <QuestionForm
                   initialData={{ text: q.text, options: q.options, correctIndex: q.correctIndex }}
                   onSubmit={(data) => handleUpdateQuestion(q.id, data)}
@@ -238,6 +309,11 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
               ) : (
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
+                    {q.voided && (
+                      <div className="mb-2">
+                        <Badge variant="warning">Есептен шығарылған — бағаға әсер етпейді, оқушыларға берілмейді</Badge>
+                      </div>
+                    )}
                     <p className="text-sm font-medium text-gray-900">
                       <span className="text-gray-400 mr-2">#{idx + 1}</span>
                       <MathText text={q.text} />
@@ -257,20 +333,41 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                       ))}
                     </div>
                   </div>
-                  {!isPublished && (
-                    <div className="flex items-center gap-2 ml-4">
-                      <button
-                        onClick={() => setEditingQuestionId(q.id)}
-                        className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
-                      >
-                        Өңдеу
-                      </button>
-                      <button
-                        onClick={() => setDeleteConfirmId(q.id)}
-                        className="text-sm text-red-600 hover:text-red-800 cursor-pointer"
-                      >
-                        Жою
-                      </button>
+                  {(canEditQuestions || canAmend) && (
+                    <div className="flex flex-col items-end gap-1 ml-4 shrink-0">
+                      {canEditQuestions && (
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => setEditingQuestionId(q.id)}
+                            className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
+                          >
+                            Өңдеу
+                          </button>
+                          <button
+                            onClick={() => setDeleteConfirmId(q.id)}
+                            className="text-sm text-red-600 hover:text-red-800 cursor-pointer"
+                          >
+                            Жою
+                          </button>
+                        </div>
+                      )}
+                      {/* On a draft the key is fixed via Өңдеу; void/restore work in both states */}
+                      {canAmend && isPublished && !q.voided && (
+                        <button
+                          onClick={() => openAmend(q, 'setCorrect')}
+                          className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
+                        >
+                          Дұрыс жауапты түзету
+                        </button>
+                      )}
+                      {canAmend && (
+                        <button
+                          onClick={() => openAmend(q, q.voided ? 'restore' : 'void')}
+                          className="text-sm text-amber-700 hover:text-amber-900 cursor-pointer"
+                        >
+                          {q.voided ? 'Есепке қайтару' : 'Есептен шығару'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -279,8 +376,84 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
           ))}
         </div>
       ) : (
-        !showAddForm && <p className="text-gray-500 text-center py-8">Сұрақтар әлі жоқ. Алғашқы сұрақты қосыңыз.</p>
+        !showAddForm && (
+          <p className="text-gray-500 text-center py-8">
+            {canEditQuestions ? 'Сұрақтар әлі жоқ. Алғашқы сұрақты қосыңыз.' : 'Сұрақтар жоқ.'}
+          </p>
+        )
       )}
+
+      {/* Amend Question Modal: answer key fix / void / restore */}
+      <Modal
+        isOpen={!!amendTarget}
+        onClose={() => !amending && setAmendTarget(null)}
+        title={
+          amendTarget?.action === 'setCorrect'
+            ? 'Дұрыс жауапты түзету'
+            : amendTarget?.action === 'void'
+              ? 'Сұрақты есептен шығару керек пе?'
+              : 'Сұрақты есепке қайтару керек пе?'
+        }
+      >
+        {amendTarget && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm font-medium text-gray-900">
+              <MathText text={amendTarget.question.text} />
+            </p>
+
+            {amendTarget.action === 'setCorrect' ? (
+              <div className="flex flex-col gap-1">
+                {amendTarget.question.options.map((opt, i) => (
+                  <label
+                    key={i}
+                    className={`flex items-center gap-2 text-sm px-2 py-1 rounded cursor-pointer ${
+                      i === amendCorrectIndex ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-700'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="amend-correct"
+                      checked={i === amendCorrectIndex}
+                      onChange={() => setAmendCorrectIndex(i)}
+                      className="cursor-pointer"
+                    />
+                    {String.fromCharCode(65 + i)}. <MathText text={opt} />
+                    {i === amendTarget.question.correctIndex && (
+                      <span className="text-xs text-gray-400 ml-1">(қазір дұрыс)</span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            ) : null}
+
+            <p className="text-sm text-gray-600">
+              {amendTarget.action === 'setCorrect' &&
+                'Аяқталған нәтижелер жаңа жауап бойынша қайта есептеледі. Тест өтіп жатқан оқушылар тапсырғанда жаңа жауаппен бағаланады.'}
+              {amendTarget.action === 'void' &&
+                'Сұрақ барлық оқушылардың бағасынан алынып тасталады: жалпы сұрақтар санына да кірмейді. ' +
+                  'Аяқталған нәтижелер қайта есептеледі. Тестті әлі бастамаған оқушыларға бұл сұрақ берілмейді.'}
+              {amendTarget.action === 'restore' &&
+                'Сұрақ қайтадан бағаланады. Аяқталған нәтижелер қайта есептеледі.'}
+            </p>
+
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setAmendTarget(null)} disabled={amending}>Болдырмау</Button>
+              <Button
+                variant={amendTarget.action === 'void' ? 'danger' : 'primary'}
+                isLoading={amending}
+                disabled={amendTarget.action === 'setCorrect' && amendCorrectIndex === amendTarget.question.correctIndex}
+                onClick={() => void handleAmend()}
+              >
+                {amendTarget.action === 'setCorrect'
+                  ? 'Сақтау'
+                  : amendTarget.action === 'void'
+                    ? 'Есептен шығару'
+                    : 'Есепке қайтару'}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Delete Confirm Modal */}
       <Modal isOpen={!!deleteConfirmId} onClose={() => setDeleteConfirmId(null)} title="Сұрақты жою керек пе?">

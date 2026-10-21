@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getTests, getUsers, getTestBanks, updateTest, deleteTest } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
-import { formatTestTitle } from '@/utils/testTitle'
+import { formatTestTitle, formatBankTitle } from '@/utils/testTitle'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -38,7 +38,7 @@ export function AdminTestsPage() {
 
   const getBankName = (bankId: string) => {
     const bank = testBanks?.find((b) => b.id === bankId)
-    return bank?.name ?? '—'
+    return bank ? formatBankTitle(bank) : '—'
   }
 
   const toggleSelected = (testId: string) => {
@@ -103,7 +103,7 @@ export function AdminTestsPage() {
           >
             <option value="">Барлығы</option>
             {testBanks?.map((b) => (
-              <option key={b.id} value={b.id}>{b.name}</option>
+              <option key={b.id} value={b.id}>{formatBankTitle(b)}</option>
             ))}
           </select>
         </div>

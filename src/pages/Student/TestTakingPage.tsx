@@ -519,7 +519,7 @@ export function TestTakingPage() {
           </p>
           {durationMs !== null && (
             <p className="text-gray-400 text-sm mt-1">
-              {Math.floor(durationMs / 60000)} мин {Math.floor((durationMs % 60000) / 1000)} сек
+              {Math.floor(durationMs / 60000)} мин {Math.floor((durationMs % 60000) / 1000)} с
             </p>
           )}
           <Button

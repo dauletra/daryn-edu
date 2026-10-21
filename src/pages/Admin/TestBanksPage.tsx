@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { isBankOpen } from '@/utils/testTitle'
+import type { TestBank } from '@/types'
 
 const QUARTERS = [1, 2, 3, 4] as const
 const CURRENT_YEAR = new Date().getFullYear()
@@ -27,7 +29,10 @@ export function TestBanksPage() {
   const [name, setName] = useState('')
   const [quarter, setQuarter] = useState<1 | 2 | 3 | 4>(1)
   const [academicYear, setAcademicYear] = useState(String(CURRENT_YEAR))
+  // New banks start closed so moderators don't drift into a bank prepared in advance
+  const [openForModerators, setOpenForModerators] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
 
   const getTestsCountForBank = (bankId: string) => {
     if (!allTests) return 0
@@ -43,6 +48,21 @@ export function TestBanksPage() {
     setName('')
     setQuarter(1)
     setAcademicYear(String(CURRENT_YEAR))
+    setOpenForModerators(false)
+  }
+
+  const handleToggleLock = async (bank: TestBank) => {
+    setTogglingId(bank.id)
+    try {
+      const locked = isBankOpen(bank)
+      await updateTestBank(bank.id, { locked })
+      showSuccess(locked ? 'Банк модераторлар үшін жабылды' : 'Банк модераторлар үшін ашылды')
+      await refetchBanks()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setTogglingId(null)
+    }
   }
 
   const openEdit = (bankId: string) => {
@@ -61,7 +81,12 @@ export function TestBanksPage() {
     }
     setSubmitting(true)
     try {
-      await createTestBank({ name: name.trim(), quarter, academicYear: Number(academicYear) })
+      await createTestBank({
+        name: name.trim(),
+        quarter,
+        academicYear: Number(academicYear),
+        locked: !openForModerators,
+      })
       showSuccess('Тест банкі жасалды')
       setShowCreate(false)
       resetForm()
@@ -127,6 +152,9 @@ export function TestBanksPage() {
                       <span>{bank.academicYear}–{bank.academicYear + 1} оқу жылы</span>
                     </div>
                     <div className="flex items-center gap-2 mt-2">
+                      <Badge variant={isBankOpen(bank) ? 'success' : 'danger'}>
+                        {isBankOpen(bank) ? 'Модераторларға ашық' : '🔒 Жабық'}
+                      </Badge>
                       <Badge variant="info">Тесттер: {testsCount}</Badge>
                       {testsCount > 0 && (
                         <Badge variant="success">Жарияланған: {publishedCount}</Badge>
@@ -134,6 +162,14 @@ export function TestBanksPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      className="text-xs"
+                      isLoading={togglingId === bank.id}
+                      onClick={() => void handleToggleLock(bank)}
+                    >
+                      {isBankOpen(bank) ? 'Жабу' : 'Ашу'}
+                    </Button>
                     <Link to={`/admin/test-banks/${bank.id}`}>
                       <Button variant="secondary" className="text-xs">Толығырақ</Button>
                     </Link>
@@ -191,6 +227,20 @@ export function TestBanksPage() {
               </select>
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={openForModerators}
+              onChange={(e) => setOpenForModerators(e.target.checked)}
+              className="w-4 h-4 mt-0.5 cursor-pointer"
+            />
+            <span>
+              Модераторларға бірден ашу
+              <span className="block text-xs text-gray-500">
+                Жабық банкте модераторлар тест жасай алмайды. Тесттерді толтыру уақыты келгенде ашыңыз.
+              </span>
+            </span>
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setShowCreate(false)}>Болдырмау</Button>
             <Button onClick={handleCreate} isLoading={submitting}>Жасау</Button>

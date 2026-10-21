@@ -83,6 +83,8 @@ export interface TestBank {
   name: string
   quarter: 1 | 2 | 3 | 4
   academicYear: number
+  /** Closed by admin: moderators can't create or change tests in it. Missing = open. */
+  locked?: boolean
   createdAt: Timestamp | Date
 }
 
@@ -124,7 +126,20 @@ export interface Question {
   text: string
   options: string[]
   correctIndex: number
+  /** Excluded from grading and from the total; new attempts don't get it (see amendQuestion). */
+  voided?: boolean
+  /** Audit log of fixes made via amendQuestion. */
+  amendments?: QuestionAmendment[]
   createdAt: Timestamp | Date
+}
+
+export interface QuestionAmendment {
+  action: 'setCorrect' | 'void' | 'restore'
+  by: string
+  at: Timestamp | Date
+  /** setCorrect: previous and new correctIndex */
+  from?: number
+  to?: number
 }
 
 /** Question data sent to students (no correctIndex) */
@@ -138,6 +153,8 @@ export interface Answer {
   questionId: string
   selectedIndex: number
   correct?: boolean // Set server-side during grading
+  /** The question was voided: not counted in the score. */
+  voided?: boolean
 }
 
 /** Anti-cheating events the client reports via logTestEvent during testing. */
@@ -189,4 +206,8 @@ export interface TestResult {
   wrongQuestionIds: string[]
   correctCount: number
   score: number
+  /** Graded questions (without voided). Missing on old results — use getResultTotal(). */
+  total?: number
+  /** Set when the result was regraded after a question fix. */
+  regradedAt?: Timestamp | Date
 }

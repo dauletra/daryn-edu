@@ -19,3 +19,17 @@ export function formatTestTitle(test: {
     ''
   return `${test.subject}${langLabel} · ${test.classLevel} сын · нұс ${test.variantNumber}`
 }
+
+// Название банка само по себе неоднозначно («Әкімшілік тест» бывает каждую четверть)
+export function formatBankTitle(bank: {
+  name: string
+  quarter: number
+  academicYear: number
+}): string {
+  return `${bank.name} · ${bank.quarter}-тоқсан · ${bank.academicYear}–${bank.academicYear + 1}`
+}
+
+// Старые банки без поля locked считаются открытыми
+export function isBankOpen(bank: { locked?: boolean } | null | undefined): boolean {
+  return !!bank && bank.locked !== true
+}

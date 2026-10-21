@@ -146,7 +146,8 @@ export const startTest = onCall(
       .collection("questions")
       .get();
 
-    const allQuestions = allQuestionsSnap.docs.map((d) => ({
+    // Voided questions are not graded, so new attempts don't get them
+    const allQuestions = allQuestionsSnap.docs.filter((d) => d.data().voided !== true).map((d) => ({
       id: d.id,
       text: d.data().text as string,
       options: d.data().options as string[],
