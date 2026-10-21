@@ -8,6 +8,7 @@ import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
 import { formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import type { ClassLevel } from '@/types'
 import { LANGUAGES } from '@/types'
@@ -90,7 +91,7 @@ export function TestCreatePage() {
   if (openBanks.length === 0) {
     return (
       <div className="max-w-lg">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">Тест жасау</h1>
+        <PageHeader title="Тест жасау" back={{ to: '/moderator/tests', label: 'Тесттерге оралу' }} />
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-sm text-amber-800">
           <p className="font-medium">Тест жасауға ашық банк жоқ.</p>
           <p className="mt-1">Әкімшіге хабарласыңыз.</p>
@@ -104,8 +105,8 @@ export function TestCreatePage() {
 
   return (
     <div className="max-w-lg">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Тест жасау</h1>
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4 bg-white rounded-xl shadow-sm p-6">
+      <PageHeader title="Тест жасау" back={{ to: '/moderator/tests', label: 'Тесттерге оралу' }} />
+      <form onSubmit={handleSubmit} className="flex flex-col gap-4 bg-white rounded-xl shadow-sm p-4 sm:p-6">
         <div className="flex flex-col gap-1 rounded-lg border-2 border-blue-300 bg-blue-50 p-3">
           <label className="text-sm font-semibold text-blue-900">Тест банкі</label>
           <select
@@ -136,7 +137,7 @@ export function TestCreatePage() {
           {errors.subject && <p className="text-sm text-red-600">{errors.subject}</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-gray-700">Сынып</label>
             <select
@@ -173,7 +174,7 @@ export function TestCreatePage() {
           {errors.language && <p className="text-sm text-red-600">{errors.language}</p>}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
             label="Уақыт шегі (минут)"
             type="number"
@@ -195,50 +196,51 @@ export function TestCreatePage() {
         <div className="flex flex-col gap-2">
           <label className="text-sm font-medium text-gray-700">Қол жетімді құралдар</label>
           <div className="flex flex-col gap-2 px-3 py-2 border border-gray-200 rounded-lg">
-            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+            <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allowCalculator}
                 onChange={(e) => setAllowCalculator(e.target.checked)}
-                className="w-4 h-4 cursor-pointer"
+                className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 shrink-0 cursor-pointer"
               />
               🧮 Калькулятор
             </label>
-            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+            <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allowPeriodicTable}
                 onChange={(e) => setAllowPeriodicTable(e.target.checked)}
-                className="w-4 h-4 cursor-pointer"
+                className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 shrink-0 cursor-pointer"
               />
               ⚛️ Менделеев кестесі
             </label>
-            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+            <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allowSolubilityTable}
                 onChange={(e) => setAllowSolubilityTable(e.target.checked)}
-                className="w-4 h-4 cursor-pointer"
+                className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 shrink-0 cursor-pointer"
               />
               💧 Ерігіштік кестесі
             </label>
-            <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+            <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allowActivitySeries}
                 onChange={(e) => setAllowActivitySeries(e.target.checked)}
-                className="w-4 h-4 cursor-pointer"
+                className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 shrink-0 cursor-pointer"
               />
               ⚡ Металдардың белсенділік қатары
             </label>
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 mt-2">
-          <Button variant="secondary" type="button" onClick={() => navigate('/moderator/tests')}>
+        {/* Телефон: кнопки закреплены внизу экрана, чтобы не листать длинную форму */}
+        <div className="sticky bottom-0 z-10 -mx-4 -mb-4 mt-2 flex gap-2 rounded-b-xl border-t border-gray-200 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:m-0 sm:mt-2 sm:justify-end sm:border-0 sm:p-0">
+          <Button variant="secondary" type="button" onClick={() => navigate('/moderator/tests')} className="flex-1 sm:flex-none">
             Болдырмау
           </Button>
-          <Button type="submit" isLoading={submitting}>Жасау</Button>
+          <Button type="submit" isLoading={submitting} className="flex-1 sm:flex-none">Жасау</Button>
         </div>
       </form>
     </div>

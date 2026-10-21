@@ -149,14 +149,14 @@ export function BankReportPage() {
     <div>
       <BackLink />
 
-      <h1 className="text-2xl font-bold text-gray-900 mb-1 no-print">Анықтама</h1>
+      <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-1 no-print">Анықтама</h1>
       <p className="text-gray-500 mb-6 text-sm no-print">
         {bank.name} · {bank.quarter}-тоқсан · {bank.academicYear}–{bank.academicYear + 1} оқу
         жылы
       </p>
 
       {/* Фильтры */}
-      <div className="flex flex-wrap items-center gap-4 mb-6 no-print">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4 mb-6 no-print">
         <div className="flex items-center gap-2">
           <label className="text-sm text-gray-600">Қамту:</label>
           <select
@@ -165,7 +165,7 @@ export function BankReportPage() {
               setScope(e.target.value as Scope)
               if (e.target.value === 'bank') setClassLevel('')
             }}
-            className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+            className="min-w-0 flex-1 sm:flex-none px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm"
           >
             <option value="parallel">Бір параллель бойынша</option>
             <option value="bank">Барлық параллельдер бойынша</option>
@@ -182,7 +182,7 @@ export function BankReportPage() {
                   e.target.value ? (Number(e.target.value) as ClassLevel) : ''
                 )
               }
-              className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+              className="min-w-0 flex-1 sm:flex-none px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm"
             >
               <option value="">Таңдаңыз...</option>
               {CLASS_LEVELS.map((l) => (
@@ -263,7 +263,7 @@ export function BankReportPage() {
             </div>
           </div>
 
-          <div className="flex gap-2 mb-6 no-print">
+          <div className="flex flex-wrap gap-2 mb-6 no-print [&>button]:flex-1 sm:[&>button]:flex-none">
             <Button onClick={handleGenerate} isLoading={generating}>
               {reportText ? 'Қайта жасау' : 'Анықтама мәтінін жасау'}
             </Button>

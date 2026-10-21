@@ -137,7 +137,7 @@ export function CompareReportPage() {
         ← Тест банктары тізіміне
       </Link>
 
-      <h1 className="text-2xl font-bold text-gray-900 mb-1 no-print">
+      <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-1 no-print">
         Салыстырмалы анықтама
       </h1>
 
@@ -214,7 +214,7 @@ export function CompareReportPage() {
             </div>
           </div>
 
-          <div className="flex gap-2 mb-6 no-print">
+          <div className="flex flex-wrap gap-2 mb-6 no-print [&>button]:flex-1 sm:[&>button]:flex-none">
             <Button onClick={handleGenerate} isLoading={generating}>
               {reportText ? 'Қайта жасау' : 'Анықтама мәтінін жасау'}
             </Button>

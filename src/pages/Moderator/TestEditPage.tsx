@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import {
   getTest,
@@ -18,6 +18,8 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ActionMenu } from '@/components/ui/ActionMenu'
 import { QuestionForm } from './QuestionForm'
 import { AIQuestionGenerator } from './AIQuestionGenerator'
 import { MathText } from '@/components/ui/MathText'
@@ -209,22 +211,17 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   return (
     <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <Link to={backTo} className="text-sm text-blue-600 hover:text-blue-800">
-            &larr; {backLabel}
-          </Link>
-          <h1 className="text-2xl font-bold text-gray-900 mt-2">{test.title}</h1>
-          <p className="text-sm text-gray-500">
-            {test.subject} &middot; {test.timeLimit} мин &middot; оқушыға {test.questionCount} сұрақ
-          </p>
-        </div>
-        {!isLocked && (
+      <PageHeader
+        back={{ to: backTo, label: backLabel }}
+        title={test.title}
+        subtitle={<>{test.subject} &middot; {test.timeLimit} мин &middot; оқушыға {test.questionCount} сұрақ</>}
+        actions={!isLocked && (
           <Button variant="secondary" onClick={openEditMeta}>
-            Тест параметрлері
+            <span className="sm:hidden">Параметрлер</span>
+            <span className="hidden sm:inline">Тест параметрлері</span>
           </Button>
         )}
-      </div>
+      />
 
       {isLocked && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4 text-sm text-amber-800">
@@ -264,6 +261,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
           <Button
             variant={showAIGenerator ? 'secondary' : 'primary'}
             onClick={() => setShowAIGenerator(!showAIGenerator)}
+            className="w-full sm:w-auto"
           >
             {showAIGenerator ? 'AI генераторды жасыру' : 'AI арқылы сұрақтар жасау'}
           </Button>
@@ -283,10 +281,13 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       )}
 
       {/* Questions list */}
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-4">
         <h2 className="text-lg font-semibold text-gray-900">Сұрақтар банкі</h2>
         {canEditQuestions && !showAddForm && (
-          <Button onClick={() => setShowAddForm(true)}>Қолмен сұрақ қосу</Button>
+          <Button onClick={() => setShowAddForm(true)}>
+            <span className="sm:hidden">Сұрақ қосу</span>
+            <span className="hidden sm:inline">Қолмен сұрақ қосу</span>
+          </Button>
         )}
       </div>
 
@@ -299,7 +300,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       {questions && questions.length > 0 ? (
         <div className="flex flex-col gap-3">
           {questions.map((q, idx) => (
-            <div key={q.id} className={`rounded-xl shadow-sm p-4 ${q.voided ? 'bg-gray-100' : 'bg-white'}`}>
+            <div key={q.id} className={`rounded-xl shadow-sm p-3 sm:p-4 ${q.voided ? 'bg-gray-100' : 'bg-white'}`}>
               {canEditQuestions && editingQuestionId === q.id ? (
                 <QuestionForm
                   initialData={{ text: q.text, options: q.options, correctIndex: q.correctIndex }}
@@ -307,8 +308,8 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                   onCancel={() => setEditingQuestionId(null)}
                 />
               ) : (
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
                     {q.voided && (
                       <div className="mb-2">
                         <Badge variant="warning">Есептен шығарылған — бағаға әсер етпейді, оқушыларға берілмейді</Badge>
@@ -333,8 +334,28 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                       ))}
                     </div>
                   </div>
+                  {/* Телефон: действия вопроса в меню «⋯» */}
                   {(canEditQuestions || canAmend) && (
-                    <div className="flex flex-col items-end gap-1 ml-4 shrink-0">
+                    <div className="sm:hidden -mr-1.5 -mt-1.5 shrink-0">
+                      <ActionMenu
+                        title={`#${idx + 1}`}
+                        items={[
+                          canEditQuestions && { label: 'Өңдеу', onClick: () => setEditingQuestionId(q.id) },
+                          canAmend && isPublished && !q.voided && {
+                            label: 'Дұрыс жауапты түзету',
+                            onClick: () => openAmend(q, 'setCorrect'),
+                          },
+                          canAmend && {
+                            label: q.voided ? 'Есепке қайтару' : 'Есептен шығару',
+                            onClick: () => openAmend(q, q.voided ? 'restore' : 'void'),
+                          },
+                          canEditQuestions && { label: 'Жою', variant: 'danger', onClick: () => setDeleteConfirmId(q.id) },
+                        ]}
+                      />
+                    </div>
+                  )}
+                  {(canEditQuestions || canAmend) && (
+                    <div className="hidden sm:flex flex-col items-end gap-1 ml-4 shrink-0">
                       {canEditQuestions && (
                         <div className="flex items-center gap-2">
                           <button
@@ -406,7 +427,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                 {amendTarget.question.options.map((opt, i) => (
                   <label
                     key={i}
-                    className={`flex items-center gap-2 text-sm px-2 py-1 rounded cursor-pointer ${
+                    className={`flex items-start gap-2 text-sm px-2 py-1 pointer-coarse:py-2.5 rounded cursor-pointer ${
                       i === amendCorrectIndex ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-700'
                     }`}
                   >
@@ -415,12 +436,14 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                       name="amend-correct"
                       checked={i === amendCorrectIndex}
                       onChange={() => setAmendCorrectIndex(i)}
-                      className="cursor-pointer"
+                      className="mt-0.5 shrink-0 cursor-pointer pointer-coarse:size-5"
                     />
-                    {String.fromCharCode(65 + i)}. <MathText text={opt} />
-                    {i === amendTarget.question.correctIndex && (
-                      <span className="text-xs text-gray-400 ml-1">(қазір дұрыс)</span>
-                    )}
+                    <span className="min-w-0">
+                      {String.fromCharCode(65 + i)}. <MathText text={opt} />
+                      {i === amendTarget.question.correctIndex && (
+                        <span className="text-xs text-gray-400 ml-1">(қазір дұрыс)</span>
+                      )}
+                    </span>
                   </label>
                 ))}
               </div>
@@ -465,8 +488,19 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       </Modal>
 
       {/* Edit Meta Modal */}
-      <Modal isOpen={editMetaOpen} onClose={() => setEditMetaOpen(false)} title="Тест параметрлері">
-        <form onSubmit={handleSaveMeta} className="flex flex-col gap-4">
+      <Modal
+        isOpen={editMetaOpen}
+        onClose={() => setEditMetaOpen(false)}
+        title="Тест параметрлері"
+        // Кнопки закреплены внизу шторки — длинная форма прокручивается под ними
+        footer={
+          <>
+            <Button variant="secondary" type="button" onClick={() => setEditMetaOpen(false)} className="flex-1 sm:flex-none">Болдырмау</Button>
+            <Button type="submit" form="edit-meta-form" className="flex-1 sm:flex-none">Сақтау</Button>
+          </>
+        }
+      >
+        <form id="edit-meta-form" onSubmit={handleSaveMeta} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-gray-700">Пән</label>
             <select
@@ -480,7 +514,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <label className="text-sm font-medium text-gray-700">Сынып</label>
               <select
@@ -507,54 +541,50 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
               ))}
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input label="Уақыт шегі (мин)" type="number" value={editTimeLimit} onChange={(e) => setEditTimeLimit(e.target.value)} min="1" />
             <Input label="Оқушыға арналған сұрақтар саны" type="number" value={editQuestionCount} onChange={(e) => setEditQuestionCount(e.target.value)} min="1" />
           </div>
           <div className="flex flex-col gap-2">
             <label className="text-sm font-medium text-gray-700">Қол жетімді құралдар</label>
             <div className="flex flex-col gap-2 px-3 py-2 border border-gray-200 rounded-lg">
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editAllowCalculator}
                   onChange={(e) => setEditAllowCalculator(e.target.checked)}
-                  className="w-4 h-4 cursor-pointer"
+                  className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 cursor-pointer"
                 />
                 🧮 Калькулятор
               </label>
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editAllowPeriodicTable}
                   onChange={(e) => setEditAllowPeriodicTable(e.target.checked)}
-                  className="w-4 h-4 cursor-pointer"
+                  className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 cursor-pointer"
                 />
                 ⚛️ Менделеев кестесі
               </label>
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editAllowSolubilityTable}
                   onChange={(e) => setEditAllowSolubilityTable(e.target.checked)}
-                  className="w-4 h-4 cursor-pointer"
+                  className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 cursor-pointer"
                 />
                 💧 Ерігіштік кестесі
               </label>
-              <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+              <label className="flex items-center gap-2 py-0.5 pointer-coarse:py-2 text-sm text-gray-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editAllowActivitySeries}
                   onChange={(e) => setEditAllowActivitySeries(e.target.checked)}
-                  className="w-4 h-4 cursor-pointer"
+                  className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 cursor-pointer"
                 />
                 ⚡ Металдардың белсенділік қатары
               </label>
             </div>
-          </div>
-          <div className="flex justify-end gap-2 mt-2">
-            <Button variant="secondary" type="button" onClick={() => setEditMetaOpen(false)}>Болдырмау</Button>
-            <Button type="submit">Сақтау</Button>
           </div>
         </form>
       </Modal>

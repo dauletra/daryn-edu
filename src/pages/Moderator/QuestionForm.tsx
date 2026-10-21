@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 
 interface QuestionFormProps {
@@ -19,6 +19,8 @@ export function QuestionForm({ initialData, onSubmit, onCancel }: QuestionFormPr
   const [correctIndex, setCorrectIndex] = useState(initialData?.correctIndex ?? 0)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  // Уникальное имя группы: форма добавления и редактирования могут быть открыты одновременно
+  const radioName = `correctAnswer-${useId()}`
 
   const updateOption = (index: number, value: string) => {
     const newOptions = [...options]
@@ -48,31 +50,35 @@ export function QuestionForm({ initialData, onSubmit, onCancel }: QuestionFormPr
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-gray-50 rounded-lg p-4 flex flex-col gap-3">
+    <form onSubmit={handleSubmit} className="bg-gray-50 rounded-lg p-3 sm:p-4 flex flex-col gap-3">
       <div>
         <label className="text-sm font-medium text-gray-700">Сұрақ мәтіні</label>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          className="w-full mt-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          className="w-full mt-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y bg-white"
           rows={3}
         />
       </div>
       <div className="flex flex-col gap-2">
         <label className="text-sm font-medium text-gray-700">Жауап нұсқалары</label>
         {options.map((option, i) => (
-          <div key={i} className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="correctAnswer"
-              checked={correctIndex === i}
-              onChange={() => setCorrectIndex(i)}
-              className="cursor-pointer"
-            />
+          <div key={i} className="flex items-center gap-1 sm:gap-2">
+            {/* Зона касания радио ≥ 40px на сенсорных экранах */}
+            <label className="flex shrink-0 items-center justify-center size-8 pointer-coarse:size-10 -ml-1.5 rounded-lg cursor-pointer hover:bg-gray-100">
+              <input
+                type="radio"
+                name={radioName}
+                checked={correctIndex === i}
+                onChange={() => setCorrectIndex(i)}
+                aria-label={`Дұрыс жауап: ${String.fromCharCode(65 + i)}`}
+                className="cursor-pointer pointer-coarse:size-5"
+              />
+            </label>
             <input
               value={option}
               onChange={(e) => updateOption(i, e.target.value)}
-              className="flex-1 px-3 py-1.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              className="min-w-0 flex-1 px-3 py-1.5 pointer-coarse:py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white"
               placeholder={`Нұсқа ${String.fromCharCode(65 + i)}`}
             />
           </div>
@@ -81,10 +87,10 @@ export function QuestionForm({ initialData, onSubmit, onCancel }: QuestionFormPr
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-end gap-2">
-        <Button variant="secondary" type="button" onClick={onCancel} className="text-sm">
+        <Button variant="secondary" type="button" onClick={onCancel} className="text-sm flex-1 sm:flex-none">
           Болдырмау
         </Button>
-        <Button type="submit" isLoading={submitting} className="text-sm">
+        <Button type="submit" isLoading={submitting} className="text-sm flex-1 sm:flex-none">
           {initialData ? 'Сақтау' : 'Қосу'}
         </Button>
       </div>

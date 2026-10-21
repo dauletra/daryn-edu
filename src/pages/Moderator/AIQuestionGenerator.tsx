@@ -127,7 +127,7 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
   }
 
   return (
-    <div className="grid grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6">
       {/* Left panel - generation form */}
       <div className="bg-white rounded-xl shadow-sm p-4">
         <h3 className="font-semibold text-gray-900 mb-4">AI сұрақтар жасау</h3>
@@ -150,7 +150,7 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
                   key={n}
                   type="button"
                   onClick={() => handleCountChange(n)}
-                  className={`flex-1 py-1.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
+                  className={`flex-1 py-1.5 pointer-coarse:py-2.5 rounded-lg text-sm font-medium cursor-pointer transition-colors ${
                     questionCount === n
                       ? 'bg-blue-600 text-white'
                       : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
@@ -168,15 +168,16 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
       </div>
 
       {/* Right panel - generated questions */}
-      <div className="bg-white rounded-xl shadow-sm p-4 max-h-[70vh] overflow-y-auto">
-        <div className="flex items-center justify-between mb-4">
+      {/* < lg — список прокручивается вместе со страницей, ≥ lg — внутри панели */}
+      <div className="bg-white rounded-xl shadow-sm p-4 lg:max-h-[70vh] lg:overflow-y-auto">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-4">
           <h3 className="font-semibold text-gray-900">
             Жасалған сұрақтар ({generated.length})
           </h3>
           {generated.length > 0 && (
             <button
               onClick={toggleSelectAll}
-              className="text-xs text-blue-600 hover:text-blue-800 cursor-pointer"
+              className="py-1 pointer-coarse:py-2 text-xs text-blue-600 hover:text-blue-800 cursor-pointer"
             >
               {generated.every((q) => q.selected) ? 'Барлығын алу' : 'Барлығын таңдау'}
             </button>
@@ -201,7 +202,7 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
                     <textarea
                       value={q.text}
                       onChange={(e) => updateQuestion(idx, 'text', e.target.value)}
-                      className="w-full px-2 py-1 border border-gray-300 rounded text-sm resize-none"
+                      className="w-full px-2 py-1 border border-gray-300 rounded text-sm resize-y"
                       rows={2}
                     />
                     {q.options.map((opt, i) => (
@@ -215,7 +216,7 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
                         <input
                           value={opt}
                           onChange={(e) => updateOption(idx, i, e.target.value)}
-                          className="flex-1 px-2 py-1 border border-gray-300 rounded text-sm"
+                          className="min-w-0 flex-1 px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded text-sm"
                         />
                       </div>
                     ))}
@@ -234,11 +235,11 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
                         type="checkbox"
                         checked={q.selected}
                         onChange={() => toggleSelect(idx)}
-                        className="mt-1 cursor-pointer"
+                        className="mt-1 shrink-0 cursor-pointer pointer-coarse:size-5 pointer-coarse:mt-0"
                       />
-                      <p className="text-sm text-gray-900 flex-1"><MathText text={q.text} /></p>
+                      <p className="min-w-0 text-sm text-gray-900 flex-1"><MathText text={q.text} /></p>
                     </div>
-                    <div className="ml-6 mt-1 grid grid-cols-2 gap-1">
+                    <div className="ml-6 mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1">
                       {q.options.map((opt, i) => (
                         <span
                           key={i}
@@ -255,13 +256,13 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
                     <div className="flex items-center gap-2 mt-2 ml-6">
                       <button
                         onClick={() => setEditingIdx(idx)}
-                        className="text-xs text-blue-600 hover:text-blue-800 cursor-pointer"
+                        className="py-1 pointer-coarse:py-2 text-xs text-blue-600 hover:text-blue-800 cursor-pointer"
                       >
                         Өңдеу
                       </button>
                       <button
                         onClick={() => removeQuestion(idx)}
-                        className="text-xs text-red-600 hover:text-red-800 cursor-pointer"
+                        className="py-1 pointer-coarse:py-2 text-xs text-red-600 hover:text-red-800 cursor-pointer"
                       >
                         Жою
                       </button>
@@ -274,7 +275,7 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
         )}
 
         {selectedCount > 0 && (
-          <div className="sticky bottom-0 bg-white pt-3 mt-3 border-t border-gray-200">
+          <div className="sticky bottom-0 -mx-4 px-4 bg-white pt-3 mt-3 border-t border-gray-200 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:pb-0">
             <Button onClick={handleAddSelected} isLoading={adding} className="w-full">
               Таңдалғандарды ({selectedCount}) банкке қосу
             </Button>
