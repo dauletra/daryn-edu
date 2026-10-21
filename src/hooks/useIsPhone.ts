@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { DeviceType } from '@/types'
 
 // Короче этой стороны экрана — телефон. Самые крупные телефоны ~440px,
 // самые маленькие планшеты (iPad mini) ~744px.
@@ -31,6 +32,12 @@ export function isPhoneDevice(): boolean {
 
   // Safari/Firefox: iPad в десктопном UA сюда не попадает
   return /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent)
+}
+
+/** Грубая классификация для аудита результата: сенсорный не-телефон считаем планшетом. */
+export function getDeviceType(): DeviceType {
+  if (isPhoneDevice()) return 'phone'
+  return window.matchMedia('(pointer: coarse)').matches ? 'tablet' : 'desktop'
 }
 
 /** Тип устройства не меняется за время сессии — вычисляем один раз. */

@@ -27,5 +27,8 @@ export function useFullscreen() {
     return () => document.removeEventListener('fullscreenchange', handler)
   }, [])
 
-  return { isFullscreen, enter, exit }
+  // Некоторые планшетные браузеры (старый iPadOS Safari) не умеют полноэкранный режим для страницы
+  const isSupported = typeof document !== 'undefined' && document.fullscreenEnabled === true
+
+  return { isFullscreen, isSupported, enter, exit }
 }

@@ -21,6 +21,7 @@ import { PeriodicTable } from '@/components/testing/PeriodicTable'
 import { SolubilityTable } from '@/components/testing/SolubilityTable'
 import { ActivitySeries } from '@/components/testing/ActivitySeries'
 import { getScoreVariant } from '@/utils/scoreUtils'
+import { getDeviceType } from '@/hooks/useIsPhone'
 import type { ClientTestEventType, StudentQuestion, Test } from '@/types'
 
 type Phase = 'loading' | 'load_error' | 'pre_start' | 'testing' | 'finished'
@@ -72,7 +73,7 @@ export function TestTakingPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const isResume = location.state?.resume === true
-  const { isFullscreen, enter: enterFullscreen } = useFullscreen()
+  const { isFullscreen, isSupported: fullscreenSupported, enter: enterFullscreen } = useFullscreen()
   const { setIsTestingActive } = useTesting()
   const { showError } = useToast()
   const backupKey = user && testId ? answersBackupKey(user.uid, testId) : ''
@@ -95,6 +96,8 @@ export function TestTakingPage() {
   const [tableOpen, setTableOpen] = useState(false)
   const [solubilityOpen, setSolubilityOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
+  // < sm: сетка номеров вопросов свёрнута, чтобы вопрос был виден без прокрутки
+  const [navOpen, setNavOpen] = useState(false)
 
   const [durationMs, setDurationMs] = useState<number | null>(null)
 
@@ -105,6 +108,8 @@ export function TestTakingPage() {
   const wasFullscreenRef = useRef(false)
   const wasHiddenRef = useRef(false)
   const testStartTimeRef = useRef<number>(0)
+  // Долгое нажатие пальцем вызывает contextmenu — это не попытка списать
+  const lastPointerTypeRef = useRef<string>('mouse')
 
   // --- Anti-cheating event audit log ---
   const resultIdRef = useRef('')
@@ -396,7 +401,7 @@ export function TestTakingPage() {
     setPhase('loading')
 
     try {
-      const result = await startTestFn(testId)
+      const result = await startTestFn(testId, getDeviceType())
 
       if (result.phase === 'already_completed') {
         clearAnswersBackup(backupKey)
@@ -535,111 +540,105 @@ export function TestTakingPage() {
 
   if (phase === 'testing' && questions.length > 0) {
     const currentQuestion = questions[currentIndex]
+    const answeredCount = questions.length - unansweredCount
+
+    const tools = [
+      { key: 'calc', enabled: test?.allowCalculator, open: calcOpen, toggle: () => setCalcOpen((v) => !v), icon: '🧮', label: 'Калькулятор', title: 'Калькулятор' },
+      { key: 'table', enabled: test?.allowPeriodicTable, open: tableOpen, toggle: () => setTableOpen((v) => !v), icon: '⚛️', label: 'Кесте', title: 'Менделеев кестесі' },
+      { key: 'solubility', enabled: test?.allowSolubilityTable, open: solubilityOpen, toggle: () => setSolubilityOpen((v) => !v), icon: '💧', label: 'Ерігіштік', title: 'Ерігіштік кестесі' },
+      { key: 'activity', enabled: test?.allowActivitySeries, open: activityOpen, toggle: () => setActivityOpen((v) => !v), icon: '⚡', label: 'Белсенділік', title: 'Металдардың белсенділік қатары' },
+    ].filter((t) => t.enabled)
 
     return (
+      // Во всю ширину области контента (компенсируем отступы AppShell)
       <div
-        className="min-h-dvh bg-gray-50"
+        className="-m-4 sm:-m-6 min-h-full flex flex-col bg-gray-50 [-webkit-touch-callout:none]"
+        onPointerDown={(e) => { lastPointerTypeRef.current = e.pointerType }}
         onCopy={(e) => { e.preventDefault(); logEvent('copy_attempt') }}
         onCut={(e) => { e.preventDefault(); logEvent('copy_attempt') }}
         onPaste={(e) => { e.preventDefault(); logEvent('paste_attempt') }}
-        onContextMenu={(e) => { e.preventDefault(); logEvent('context_menu') }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          if (lastPointerTypeRef.current !== 'touch') logEvent('context_menu')
+        }}
         onDragStart={(e) => { e.preventDefault() }}
       >
-        {/* Fullscreen warning */}
-        {!isFullscreen && !showFullscreenWarning && (
-          <div className="bg-yellow-50 border-b border-yellow-200 px-4 py-2 flex items-center justify-between">
+        {/* Fullscreen warning (там, где браузер вообще умеет полноэкранный режим) */}
+        {fullscreenSupported && !isFullscreen && !showFullscreenWarning && (
+          <div className="bg-yellow-50 border-b border-yellow-200 px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span className="text-sm text-yellow-700">
               Тестті толық экран режимінде өткен дұрыс
             </span>
             <button
               onClick={enterFullscreen}
-              className="text-sm text-yellow-700 font-medium hover:text-yellow-900 cursor-pointer"
+              className="py-1 text-sm text-yellow-700 font-medium hover:text-yellow-900 cursor-pointer"
             >
               Толық экран режиміне оралу
             </button>
           </div>
         )}
 
-        {/* Header with timer */}
-        <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-          <div className="text-sm text-gray-600">
+        {/* Header with timer — закреплён, таймер всегда виден */}
+        <div className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-6 py-2 sm:py-3 flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => setNavOpen((v) => !v)}
+            aria-expanded={navOpen}
+            className="sm:hidden flex items-center gap-1 rounded-lg px-2 py-2 text-sm text-gray-700 hover:bg-gray-100 cursor-pointer"
+          >
+            <span className="font-medium">{currentIndex + 1} / {questions.length}</span>
+            <span className="text-gray-400 text-xs" aria-hidden="true">{navOpen ? '▲' : '▼'}</span>
+          </button>
+          <div className="hidden sm:block text-sm text-gray-600 shrink-0">
             Сұрақ {currentIndex + 1} / {questions.length}
+            <span className="ml-2 text-gray-400">· жауап: {answeredCount}</span>
           </div>
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-            {test?.allowCalculator && (
+
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
+            {tools.map((tool) => (
               <button
-                onClick={() => setCalcOpen((v) => !v)}
-                className={`px-2.5 py-1.5 text-sm rounded-lg border cursor-pointer transition-colors ${
-                  calcOpen
+                key={tool.key}
+                onClick={tool.toggle}
+                aria-pressed={tool.open}
+                aria-label={tool.title}
+                title={tool.title}
+                className={`shrink-0 flex items-center justify-center gap-1 min-w-10 h-10 px-2 md:px-2.5 text-sm rounded-lg border cursor-pointer transition-colors ${
+                  tool.open
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
                 }`}
-                title="Калькулятор"
               >
-                🧮 Калькулятор
+                <span aria-hidden="true">{tool.icon}</span>
+                <span className="hidden lg:inline">{tool.label}</span>
               </button>
-            )}
-            {test?.allowPeriodicTable && (
-              <button
-                onClick={() => setTableOpen((v) => !v)}
-                className={`px-2.5 py-1.5 text-sm rounded-lg border cursor-pointer transition-colors ${
-                  tableOpen
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-                title="Менделеев кестесі"
-              >
-                ⚛️ Кесте
-              </button>
-            )}
-            {test?.allowSolubilityTable && (
-              <button
-                onClick={() => setSolubilityOpen((v) => !v)}
-                className={`px-2.5 py-1.5 text-sm rounded-lg border cursor-pointer transition-colors ${
-                  solubilityOpen
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-                title="Ерігіштік кестесі"
-              >
-                💧 Ерігіштік
-              </button>
-            )}
-            {test?.allowActivitySeries && (
-              <button
-                onClick={() => setActivityOpen((v) => !v)}
-                className={`px-2.5 py-1.5 text-sm rounded-lg border cursor-pointer transition-colors ${
-                  activityOpen
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                }`}
-                title="Металдардың белсенділік қатары"
-              >
-                ⚡ Белсенділік
-              </button>
-            )}
-            <div
-              className={`text-2xl font-mono font-bold ${
-                isWarning
-                  ? timeLeft <= 60
-                    ? 'text-red-600 animate-pulse'
-                    : 'text-orange-500'
-                  : 'text-gray-800'
-              }`}
-            >
-              {formatted}
-            </div>
+            ))}
+          </div>
+
+          <div
+            role="timer"
+            aria-label="Қалған уақыт"
+            className={`shrink-0 text-xl sm:text-2xl font-mono font-bold tabular-nums ${
+              isWarning
+                ? timeLeft <= 60
+                  ? 'text-red-600 animate-pulse'
+                  : 'text-orange-500'
+                : 'text-gray-800'
+            }`}
+          >
+            {formatted}
           </div>
         </div>
 
-        <div className="max-w-3xl mx-auto p-6">
-          {/* Question grid */}
-          <div className="flex flex-wrap gap-1 mb-6">
+        <div className="w-full max-w-3xl mx-auto flex-1 px-3 sm:px-6 pt-4 sm:pt-6">
+          {/* Question grid: на узких экранах раскрывается кнопкой в шапке */}
+          <div className={`${navOpen ? 'flex' : 'hidden'} sm:flex flex-wrap gap-1.5 mb-4 sm:mb-6`}>
             {questions.map((_, i) => (
               <button
                 key={i}
-                onClick={() => setCurrentIndex(i)}
-                className={`w-8 h-8 text-xs rounded font-medium cursor-pointer ${
+                onClick={() => { setCurrentIndex(i); setNavOpen(false) }}
+                aria-label={`${i + 1}-сұрақ`}
+                aria-current={i === currentIndex ? 'step' : undefined}
+                className={`size-9 pointer-coarse:size-11 text-xs pointer-coarse:text-sm rounded-md font-medium cursor-pointer ${
                   i === currentIndex
                     ? 'bg-blue-600 text-white'
                     : answers[i] !== null
@@ -653,49 +652,55 @@ export function TestTakingPage() {
           </div>
 
           {/* Question */}
-          <div className="bg-white rounded-xl shadow-sm p-6 mb-6 select-none">
-            <div className="text-lg text-gray-900 mb-6"><MathText text={currentQuestion.text} /></div>
-            <div className="flex flex-col gap-3">
+          <div className="bg-white rounded-xl shadow-sm p-4 sm:p-6 mb-4 sm:mb-6 select-none">
+            <div className="text-base sm:text-lg text-gray-900 mb-4 sm:mb-6"><MathText text={currentQuestion.text} /></div>
+            <div className="flex flex-col gap-2.5 sm:gap-3">
               {currentQuestion.options.map((option, i) => (
                 <button
                   key={i}
                   onClick={() => selectAnswer(i)}
                   disabled={submitting || submitError}
-                  className={`text-left px-4 py-3 rounded-lg border-2 transition-colors cursor-pointer ${
+                  aria-pressed={answers[currentIndex] === i}
+                  className={`flex items-start text-left px-4 py-3 pointer-coarse:py-3.5 rounded-lg border-2 transition-colors cursor-pointer ${
                     answers[currentIndex] === i
                       ? 'border-blue-500 bg-blue-50 text-blue-900'
-                      : 'border-gray-200 hover:border-gray-300 text-gray-700'
+                      : 'border-gray-200 hover:border-gray-300 active:bg-gray-50 text-gray-700'
                   } ${submitting || submitError ? 'opacity-50 pointer-events-none' : ''}`}
                 >
-                  <span className="font-medium mr-2">{String.fromCharCode(65 + i)}.</span>
-                  <MathText text={option} />
+                  <span className="font-medium mr-2 shrink-0">{String.fromCharCode(65 + i)}.</span>
+                  <span className="min-w-0"><MathText text={option} /></span>
                 </button>
               ))}
             </div>
           </div>
+        </div>
 
-          {/* Navigation */}
-          <div className="flex items-center justify-between">
+        {/* Navigation — закреплена снизу, под большой палец на планшете */}
+        <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur border-t border-gray-200">
+          <div className="max-w-3xl mx-auto px-3 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] grid grid-cols-[1fr_auto_1fr] items-center gap-2">
             <Button
               variant="secondary"
               onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
               disabled={currentIndex === 0 || submitting || submitError}
+              className="justify-self-start"
             >
-              Артқа
+              ← Артқа
             </Button>
             <Button
               variant="danger"
               onClick={() => setConfirmSubmitOpen(true)}
               disabled={submitting || submitError}
             >
-              Тестті аяқтау
+              <span className="sm:hidden">Аяқтау</span>
+              <span className="hidden sm:inline">Тестті аяқтау</span>
             </Button>
             <Button
               variant="secondary"
               onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
               disabled={currentIndex === questions.length - 1 || submitting || submitError}
+              className="justify-self-end"
             >
-              Алға
+              Алға →
             </Button>
           </div>
         </div>

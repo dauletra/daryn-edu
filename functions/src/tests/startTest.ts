@@ -12,6 +12,9 @@ import { DEFAULT_TIME_LIMIT_MIN, getDeadlineMs, getLateWriteMs } from "./timing"
 
 const CHUNK = 30;
 
+/** Device the client reported at start (audit only — the phone ban itself is client-side). */
+const VALID_DEVICES = new Set(["desktop", "tablet", "phone"]);
+
 export const startTest = onCall(
   { timeoutSeconds: 30 },
   async (request) => {
@@ -21,7 +24,7 @@ export const startTest = onCall(
     }
 
     const uid = request.auth.uid;
-    const { testId } = request.data as { testId: string };
+    const { testId, device } = request.data as { testId: string; device?: unknown };
 
     if (!testId || typeof testId !== "string") {
       throw new HttpsError("invalid-argument", "testId обязателен");
@@ -196,6 +199,8 @@ export const startTest = onCall(
       wrongQuestionIds: [],
       correctCount: 0,
       score: 0,
+      // Old clients don't send it — omit the field rather than store garbage
+      ...(typeof device === "string" && VALID_DEVICES.has(device) ? { device } : {}),
     });
 
     return {

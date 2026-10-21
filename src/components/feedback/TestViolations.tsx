@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { Timestamp } from 'firebase/firestore'
 import { Modal } from '@/components/ui/Modal'
-import type { TestEvent, TestEventType } from '@/types'
+import type { DeviceType, TestEvent, TestEventType } from '@/types'
 import { toDate } from '@/utils/date'
 
 /** Human-readable Kazakh label for each audit-event type. */
@@ -35,6 +35,26 @@ interface TestViolationsProps {
   events?: TestEvent[]
   studentName?: string
   startedAt?: Timestamp | Date
+  /** Устройство из результата: десктоп не помечаем, телефон — нарушение запрета. */
+  device?: DeviceType
+}
+
+const DEVICE_CHIPS: Partial<Record<DeviceType, { label: string; className: string }>> = {
+  tablet: { label: 'Планшет', className: 'bg-gray-100 text-gray-600' },
+  phone: { label: 'Телефон', className: 'bg-red-100 text-red-700' },
+}
+
+function DeviceChip({ device }: { device?: DeviceType }) {
+  const chip = device && DEVICE_CHIPS[device]
+  if (!chip) return null
+  return (
+    <span
+      className={`inline-block px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap ${chip.className}`}
+      title="Тест басталған құрылғы"
+    >
+      {chip.label}
+    </span>
+  )
 }
 
 function formatTime(d: Date): string {
@@ -48,7 +68,7 @@ function formatOffset(d: Date, start: Date): string {
   return `+${m}:${s.toString().padStart(2, '0')}`
 }
 
-export function TestViolations({ events, studentName, startedAt }: TestViolationsProps) {
+export function TestViolations({ events, studentName, startedAt, device }: TestViolationsProps) {
   const [open, setOpen] = useState(false)
 
   const sorted = useMemo(() => {
@@ -62,7 +82,9 @@ export function TestViolations({ events, studentName, startedAt }: TestViolation
 
   const count = sorted.length
   if (count === 0) {
-    return <span className="text-xs text-gray-400">—</span>
+    return device && DEVICE_CHIPS[device]
+      ? <DeviceChip device={device} />
+      : <span className="text-xs text-gray-400">—</span>
   }
 
   const variant = count >= 10 ? 'danger' : count >= 3 ? 'warning' : 'info'
@@ -75,7 +97,8 @@ export function TestViolations({ events, studentName, startedAt }: TestViolation
   const startDate = toDate(startedAt)
 
   return (
-    <>
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <DeviceChip device={device} />
       <button
         onClick={(e) => { e.stopPropagation(); setOpen(true) }}
         className={`inline-block px-2 py-0.5 text-xs font-medium rounded-full cursor-pointer ${variantClasses[variant]}`}
@@ -119,6 +142,6 @@ export function TestViolations({ events, studentName, startedAt }: TestViolation
           </div>
         </div>
       </Modal>
-    </>
+    </span>
   )
 }

@@ -223,6 +223,7 @@ export function TestResultsPage() {
                   events={result.events}
                   studentName={studentName}
                   startedAt={result.startedAt}
+                  device={result.device}
                 />
               )
               const openReset = () => setConfirmReset({ studentId: result.studentId, studentName })

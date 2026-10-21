@@ -180,6 +180,8 @@ export interface TestEvent {
   at: Timestamp | Date
 }
 
+export type DeviceType = 'desktop' | 'tablet' | 'phone'
+
 export interface TestResult {
   id: string
   testId: string
@@ -203,6 +205,8 @@ export interface TestResult {
   answers: Answer[]
   /** Audit trail of anti-cheating events (tab switches, copy attempts, etc.). */
   events?: TestEvent[]
+  /** Устройство, с которого начат тест (пишет startTest; у старых результатов нет). */
+  device?: DeviceType
   wrongQuestionIds: string[]
   correctCount: number
   score: number

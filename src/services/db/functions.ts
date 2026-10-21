@@ -1,6 +1,6 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '@/services/firebase'
-import type { ClientTestEventType, StudentQuestion } from '@/types'
+import type { ClientTestEventType, DeviceType, StudentQuestion } from '@/types'
 
 // ---- startTest / submitTest (used by TestTakingPage) ----
 
@@ -22,14 +22,17 @@ export interface SubmitTestResponse {
   total: number
 }
 
-const startTestCallable = httpsCallable<{ testId: string }, StartTestResponse>(functions, 'startTest')
+const startTestCallable = httpsCallable<{ testId: string; device?: DeviceType }, StartTestResponse>(
+  functions,
+  'startTest'
+)
 const submitTestCallable = httpsCallable<
   { resultId: string; answers: { questionId: string; selectedIndex: number }[] },
   SubmitTestResponse
 >(functions, 'submitTest')
 
-export async function startTestFn(testId: string): Promise<StartTestResponse> {
-  const result = await startTestCallable({ testId })
+export async function startTestFn(testId: string, device?: DeviceType): Promise<StartTestResponse> {
+  const result = await startTestCallable({ testId, device })
   return result.data
 }
 

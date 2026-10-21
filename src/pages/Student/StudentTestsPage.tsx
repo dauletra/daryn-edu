@@ -41,7 +41,7 @@ export function StudentTestsPage() {
   if (!studentClassId) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
         <p className="text-gray-500">Сіз сыныпқа тіркелмегенсіз. Әкімшіге хабарласыңыз.</p>
       </div>
     )
@@ -52,7 +52,7 @@ export function StudentTestsPage() {
   if (error) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
         <p className="text-red-600 mb-4">Тесттерді жүктеу қатесі: {error}</p>
         <Button onClick={refetch}>Қайта көру</Button>
       </div>
@@ -62,7 +62,7 @@ export function StudentTestsPage() {
   if (testsWithStatus.length === 0) {
     return (
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
+        <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
         <p className="text-gray-500">Тесттер әлі жоқ. Тағайындалуын күтіңіз.</p>
       </div>
     )
@@ -70,8 +70,8 @@ export function StudentTestsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Менің тесттерім</h1>
-      <div className="flex flex-col gap-3">
+      <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-6">Менің тесттерім</h1>
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
         {testsWithStatus.map(({ test, result }) => {
           const status = !result
             ? 'not_started'
@@ -81,9 +81,9 @@ export function StudentTestsPage() {
 
           return (
             <div key={test.id} className="bg-white rounded-xl shadow-sm p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-medium text-gray-900">{test.title.replace(/ - Вариант \d+$/, '')}</h3>
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <h3 className="font-medium text-gray-900 break-words">{test.title.replace(/ - Вариант \d+$/, '')}</h3>
                   <p className="text-sm text-gray-500 mt-1">
                     {test.subject} &middot; {test.timeLimit} мин &middot; {test.questionCount} сұрақ
                   </p>
@@ -97,7 +97,7 @@ export function StudentTestsPage() {
                     )}
                   </div>
                 </div>
-                <div>
+                <div className="shrink-0">
                   {status === 'not_started' && (
                     <Link to={`/student/tests/${test.id}/take`}>
                       <Button>Бастау</Button>
