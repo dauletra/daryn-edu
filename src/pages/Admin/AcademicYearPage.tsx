@@ -10,6 +10,8 @@ import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
 import {
   formatAcademicYear,
   getCurrentAcademicYear,
@@ -59,16 +61,16 @@ export function AcademicYearPage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-2xl font-bold text-gray-900 mb-4">Жаңа оқу жылы</h1>
+      <PageHeader title="Жаңа оқу жылы" className="mb-4" />
 
-      <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 text-sm text-gray-700 mb-6 space-y-1">
+      <div className="bg-blue-50 border border-blue-100 rounded-xl p-4 text-sm text-gray-700 mb-6 space-y-2 sm:space-y-1">
         <p>Сыныптар келесі оқу жылына көшіріледі: 7А → 8А, …, 10А → 11А. Оқушылар жаңа сыныпқа өтеді.</p>
         <p>Ескі сыныптар өз құрамы мен нәтижелерімен мұрағатта сақталады — өткен жылдың есептері өзгермейді.</p>
         <p>11-сыныптар бітіреді: оқушылар түлек болып белгіленеді, жүйеге кіруі өшіріледі, нәтижелері сақталады.</p>
         <p>Жаңа 7-сыныптарды кейін «Сыныптар» бетінде қолмен қосыңыз.</p>
       </div>
 
-      <div className="flex items-center gap-2 mb-4">
+      <div className="flex flex-wrap items-center gap-2 mb-4">
         <label htmlFor="from-year" className="text-sm text-gray-600">Қай оқу жылынан:</label>
         <select
           id="from-year"
@@ -77,7 +79,7 @@ export function AcademicYearPage() {
             setFromYear(Number(e.target.value))
             setLastResult(null)
           }}
-          className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+          className="w-full sm:w-auto px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white"
         >
           {[currentYear - 1, currentYear].map((y) => (
             <option key={y} value={y}>
@@ -159,78 +161,94 @@ function TransitionForm({
 
   return (
     <>
-      <div className="bg-white rounded-xl shadow-sm overflow-hidden mb-4">
-        <table className="w-full">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">{formatAcademicYear(fromYear)}</th>
-              <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Оқушылар</th>
-              <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Әрекет</th>
-              <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">{formatAcademicYear(fromYear + 1)}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100">
-            {classes.map((cls) => {
-              const plan = plans[cls.id]
-              return (
-                <tr key={cls.id}>
-                  <td className="px-4 py-3 text-sm font-medium text-gray-900">{cls.name}</td>
-                  <td className="px-4 py-3 text-sm text-gray-600">{cls.studentIds?.length ?? 0}</td>
-                  <td className="px-4 py-3">
-                    <select
-                      aria-label={`${cls.name}: әрекет`}
-                      value={plan.action}
-                      onChange={(e) => {
-                        const action = e.target.value as ClassTransitionAction
-                        setPlan(cls.id, {
-                          action,
-                          ...(action === 'promote' && !plan.newName && {
-                            newName: promotedClassName(cls.name, (cls.classLevel ?? 0) + 1),
-                          }),
-                        })
-                      }}
-                      className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
-                    >
-                      {(Object.keys(ACTION_LABELS) as ClassTransitionAction[]).map((a) => (
-                        <option key={a} value={a} disabled={a === 'promote' && !canPromote(cls)}>
-                          {ACTION_LABELS[a]}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td className="px-4 py-3 text-sm">
-                    {plan.action === 'promote' ? (
-                      <input
-                        aria-label={`${cls.name}: жаңа атауы`}
-                        value={plan.newName}
-                        onChange={(e) => setPlan(cls.id, { newName: e.target.value })}
-                        className="w-28 px-2 py-1 border border-gray-300 rounded-lg text-sm"
-                      />
-                    ) : plan.action === 'graduate' ? (
-                      <span className="text-gray-500">Түлектер</span>
-                    ) : (
-                      <span className="text-orange-600">Оқушылар сыныпсыз қалады</span>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+      {/* < md — карточка на класс с полями формы, ≥ md — таблица */}
+      <div className="mb-4">
+        <DataTable
+          rows={classes}
+          rowKey={(cls) => cls.id}
+          columns={[
+            {
+              key: 'name',
+              header: formatAcademicYear(fromYear),
+              primary: true,
+              className: 'font-medium text-gray-900',
+              cell: (cls) => cls.name,
+            },
+            { key: 'students', header: 'Оқушылар', className: 'text-gray-600', cell: (cls) => cls.studentIds?.length ?? 0 },
+            {
+              key: 'action',
+              header: 'Әрекет',
+              cell: (cls) => {
+                const plan = plans[cls.id]
+                return (
+                  <select
+                    aria-label={`${cls.name}: әрекет`}
+                    value={plan.action}
+                    onChange={(e) => {
+                      const action = e.target.value as ClassTransitionAction
+                      setPlan(cls.id, {
+                        action,
+                        ...(action === 'promote' && !plan.newName && {
+                          newName: promotedClassName(cls.name, (cls.classLevel ?? 0) + 1),
+                        }),
+                      })
+                    }}
+                    className="w-full md:w-auto px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white"
+                  >
+                    {(Object.keys(ACTION_LABELS) as ClassTransitionAction[]).map((a) => (
+                      <option key={a} value={a} disabled={a === 'promote' && !canPromote(cls)}>
+                        {ACTION_LABELS[a]}
+                      </option>
+                    ))}
+                  </select>
+                )
+              },
+            },
+            {
+              key: 'next',
+              header: formatAcademicYear(fromYear + 1),
+              cell: (cls) => {
+                const plan = plans[cls.id]
+                return plan.action === 'promote' ? (
+                  <input
+                    aria-label={`${cls.name}: жаңа атауы`}
+                    value={plan.newName}
+                    onChange={(e) => setPlan(cls.id, { newName: e.target.value })}
+                    className="w-full md:w-28 px-2 py-1 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm"
+                  />
+                ) : plan.action === 'graduate' ? (
+                  <span className="text-gray-500">Түлектер</span>
+                ) : (
+                  <span className="text-orange-600">Оқушылар сыныпсыз қалады</span>
+                )
+              },
+            },
+          ]}
+        />
       </div>
 
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <p className="text-sm text-gray-600">
           Көшіріледі: {count('promote').length} · Бітіреді: {count('graduate').length} ({graduatingStudents} оқушы)
           {count('archive').length > 0 && ` · Тек мұрағатқа: ${count('archive').length}`}
         </p>
-        <Button onClick={() => setConfirmOpen(true)} disabled={missingName}>
+        <Button onClick={() => setConfirmOpen(true)} disabled={missingName} className="w-full sm:w-auto shrink-0">
           Көшіруді бастау
         </Button>
       </div>
 
-      <Modal isOpen={confirmOpen} onClose={() => !running && setConfirmOpen(false)} title="Оқу жылын ауыстыру керек пе?">
-        <div className="text-sm text-gray-600 space-y-2 mb-4">
+      <Modal
+        isOpen={confirmOpen}
+        onClose={() => !running && setConfirmOpen(false)}
+        title="Оқу жылын ауыстыру керек пе?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmOpen(false)} disabled={running}>Болдырмау</Button>
+            <Button onClick={() => void run()} isLoading={running}>Растау</Button>
+          </>
+        }
+      >
+        <div className="text-sm text-gray-600 space-y-2">
           <p>
             {formatAcademicYear(fromYear)} → {formatAcademicYear(fromYear + 1)}: {count('promote').length} сынып
             көшіріледі, {count('graduate').length} сынып бітіреді.
@@ -239,10 +257,6 @@ function TransitionForm({
             <p>{graduatingStudents} түлектің жүйеге кіруі өшіріледі. Нәтижелері сақталады.</p>
           )}
           <p className="font-medium text-gray-900">Бұл әрекетті болдырмауға болмайды.</p>
-        </div>
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setConfirmOpen(false)} disabled={running}>Болдырмау</Button>
-          <Button onClick={() => void run()} isLoading={running}>Растау</Button>
         </div>
       </Modal>
     </>

@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
 import { validateField, required, emailRule, minLength } from '@/utils/validation'
 
 export function ModeratorsPage() {
@@ -71,48 +73,33 @@ export function ModeratorsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Модераторлар</h1>
-        <Button onClick={() => setModalOpen(true)}>Модератор қосу</Button>
-      </div>
+      <PageHeader title="Модераторлар" actions={<Button onClick={() => setModalOpen(true)}>Модератор қосу</Button>} />
 
-      {moderators && moderators.length > 0 ? (
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Аты-жөні</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Email</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Мәртебе</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Әрекеттер</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {moderators.map((mod) => (
-                <tr key={mod.uid} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-sm text-gray-900">{mod.name}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{mod.email}</td>
-                  <td className="px-4 py-3">
-                    <Badge variant={mod.disabled ? 'danger' : 'success'}>
-                      {mod.disabled ? 'Бұғатталған' : 'Белсенді'}
-                    </Badge>
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => handleToggleStatus(mod.uid, !!mod.disabled)}
-                      className={`text-sm cursor-pointer ${mod.disabled ? 'text-green-600 hover:text-green-800' : 'text-red-600 hover:text-red-800'}`}
-                    >
-                      {mod.disabled ? 'Бұғаттан шығару' : 'Бұғаттау'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="text-gray-500">Модераторлар әлі жоқ</p>
-      )}
+      <DataTable
+        rows={moderators ?? []}
+        rowKey={(mod) => mod.uid}
+        empty={<p className="text-gray-500">Модераторлар әлі жоқ</p>}
+        columns={[
+          { key: 'name', header: 'Аты-жөні', cell: (mod) => mod.name, primary: true, className: 'text-gray-900' },
+          { key: 'email', header: 'Email', cell: (mod) => mod.email, className: 'text-gray-500 break-all' },
+          {
+            key: 'status',
+            header: 'Мәртебе',
+            cell: (mod) => (
+              <Badge variant={mod.disabled ? 'danger' : 'success'}>
+                {mod.disabled ? 'Бұғатталған' : 'Белсенді'}
+              </Badge>
+            ),
+          },
+        ]}
+        actions={(mod) => [
+          {
+            label: mod.disabled ? 'Бұғаттан шығару' : 'Бұғаттау',
+            variant: mod.disabled ? 'default' : 'danger',
+            onClick: () => void handleToggleStatus(mod.uid, !!mod.disabled),
+          },
+        ]}
+      />
 
       <Modal isOpen={modalOpen} onClose={() => { setModalOpen(false); resetForm() }} title="Жаңа модератор">
         <form onSubmit={handleCreate} className="flex flex-col gap-4">

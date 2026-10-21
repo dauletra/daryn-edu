@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { DataTable } from '@/components/ui/DataTable'
 import { validateField, required } from '@/utils/validation'
 
 export function AdminSubjectsPage() {
@@ -67,42 +69,20 @@ export function AdminSubjectsPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Пәндер</h1>
-        <Button onClick={() => setModalOpen(true)}>Пән қосу</Button>
-      </div>
+      <PageHeader title="Пәндер" actions={<Button onClick={() => setModalOpen(true)}>Пән қосу</Button>} />
 
-      {subjects && subjects.length > 0 ? (
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50">
-              <tr>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Атауы</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Жасаған</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Әрекеттер</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {subjects.map((subject) => (
-                <tr key={subject.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-sm text-gray-900">{subject.name}</td>
-                  <td className="px-4 py-3 text-sm text-gray-500">{getCreatorName(subject.createdBy)}</td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => setConfirmDelete({ id: subject.id, name: subject.name })}
-                      className="text-sm text-red-600 hover:text-red-800 cursor-pointer"
-                    >
-                      Жою
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="text-gray-500">Пәндер әлі жоқ</p>
-      )}
+      <DataTable
+        rows={subjects ?? []}
+        rowKey={(subject) => subject.id}
+        empty={<p className="text-gray-500">Пәндер әлі жоқ</p>}
+        columns={[
+          { key: 'name', header: 'Атауы', cell: (subject) => subject.name, primary: true, className: 'text-gray-900' },
+          { key: 'author', header: 'Жасаған', cell: (subject) => getCreatorName(subject.createdBy), className: 'text-gray-500' },
+        ]}
+        actions={(subject) => [
+          { label: 'Жою', variant: 'danger', onClick: () => setConfirmDelete({ id: subject.id, name: subject.name }) },
+        ]}
+      />
 
       <Modal isOpen={modalOpen} onClose={() => { setModalOpen(false); resetForm() }} title="Жаңа пән">
         <form onSubmit={handleCreate} className="flex flex-col gap-4">

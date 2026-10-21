@@ -10,6 +10,8 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ActionMenu } from '@/components/ui/ActionMenu'
 import type { Test } from '@/types'
 import { CopyTestsModal } from './CopyTestsModal'
 
@@ -166,26 +168,31 @@ export function TestBankDetailPage() {
 
   return (
     <div>
-      <div className="flex items-center gap-3 mb-6">
-        <Link to="/admin/test-banks" className="text-sm text-blue-600 hover:text-blue-800">
-          Тест банктары
-        </Link>
-        <span className="text-gray-400">/</span>
-        <h1 className="text-2xl font-bold text-gray-900">{formatBankTitle(bank)}</h1>
-        <Badge variant={isBankOpen(bank) ? 'success' : 'danger'}>
-          {isBankOpen(bank) ? 'Модераторларға ашық' : '🔒 Жабық'}
-        </Badge>
-        <Button
-          variant="secondary"
-          className="text-xs ml-auto"
-          disabled={submitting}
-          onClick={() => void handleToggleLock()}
-        >
-          {isBankOpen(bank) ? 'Модераторлар үшін жабу' : 'Модераторларға ашу'}
-        </Button>
-      </div>
+      <PageHeader
+        back={{ to: '/admin/test-banks', label: 'Тест банктары' }}
+        title={formatBankTitle(bank)}
+        subtitle={
+          <Badge variant={isBankOpen(bank) ? 'success' : 'danger'}>
+            {isBankOpen(bank) ? 'Модераторларға ашық' : '🔒 Жабық'}
+          </Badge>
+        }
+        actions={
+          <Button
+            variant="secondary"
+            className="text-xs"
+            disabled={submitting}
+            onClick={() => void handleToggleLock()}
+          >
+            <span className="sm:hidden">{isBankOpen(bank) ? 'Жабу' : 'Ашу'}</span>
+            <span className="hidden sm:inline">
+              {isBankOpen(bank) ? 'Модераторлар үшін жабу' : 'Модераторларға ашу'}
+            </span>
+          </Button>
+        }
+      />
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      {/* Три компактные плитки помещаются в ряд даже на телефоне */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4 mb-6">
         <div className="bg-white rounded-lg p-3 shadow-sm">
           <div className="text-2xl font-bold text-gray-900">{tests?.length ?? 0}</div>
           <div className="text-xs text-gray-500">Барлық тесттер</div>
@@ -200,34 +207,122 @@ export function TestBankDetailPage() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between mb-4">
-        <div className="flex items-center gap-4">
-          <div className="inline-flex rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Топтау">
-            {GROUP_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                onClick={() => setGroupBy(opt.value)}
-                aria-pressed={groupBy === opt.value}
-                className={`px-3 py-1 text-sm rounded-md cursor-pointer ${
-                  groupBy === opt.value
-                    ? 'bg-white text-gray-900 shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex w-full sm:w-auto rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Топтау">
+          {GROUP_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              onClick={() => setGroupBy(opt.value)}
+              aria-pressed={groupBy === opt.value}
+              className={`flex-1 sm:flex-none px-3 py-1 pointer-coarse:py-2 text-sm rounded-md cursor-pointer ${
+                groupBy === opt.value
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
         {selectedTests.length > 0 && (
-          <Button onClick={() => setCopyTests(selectedTests)}>
+          <Button onClick={() => setCopyTests(selectedTests)} className="w-full sm:w-auto">
             Басқа банкке көшіру ({selectedTests.length})
           </Button>
         )}
       </div>
 
+      {tests && tests.length > 0 && (
+        // Телефон: карточки с группами и выбором; таблица — с md
+        <div className="md:hidden flex flex-col gap-2">
+          <label className="flex items-center gap-3 px-1 py-2 text-sm text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              onChange={toggleAll}
+              className="size-5 cursor-pointer"
+            />
+            Барлығын таңдау
+          </label>
+          {groups.map((group) => (
+            <section key={`m-${group.key}`} className="flex flex-col gap-2">
+              {groupBy !== 'none' && (
+                <label className="flex items-center gap-3 px-1 pt-2 text-sm font-semibold text-gray-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={group.tests.every((t) => selectedIds.has(t.id))}
+                    onChange={() => toggleGroup(group.tests)}
+                    aria-label={`${group.label} тобын таңдау`}
+                    className="size-5 cursor-pointer"
+                  />
+                  {group.label}
+                  <span className="font-normal text-gray-500">({group.tests.length})</span>
+                </label>
+              )}
+              {group.tests.map((test) => {
+                const created = toDate(test.createdAt)
+                return (
+                  <div
+                    key={test.id}
+                    className={`flex items-start gap-3 rounded-xl p-3 shadow-sm ${selectedIds.has(test.id) ? 'bg-blue-50' : 'bg-white'}`}
+                  >
+                    <label className="-m-1 p-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(test.id)}
+                        onChange={() => toggleSelected(test.id)}
+                        aria-label="Тестті таңдау"
+                        className="size-5 cursor-pointer"
+                      />
+                    </label>
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to={`/admin/tests/${test.id}/view`}
+                        className="font-medium text-gray-900 break-words hover:text-blue-600"
+                      >
+                        {formatTestTitle(test)}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500">
+                        <span>{test.subject}</span>
+                        <span>{getCreatorName(test.createdBy)}</span>
+                        <span>{test.questionCount} сұрақ</span>
+                        {created && <span>{formatDate(created)}</span>}
+                      </div>
+                      <div className="mt-2">
+                        <Badge variant={test.published ? 'success' : 'warning'}>
+                          {test.published ? 'Жарияланған' : 'Жоба'}
+                        </Badge>
+                      </div>
+                    </div>
+                    <div className="-my-1 -mr-1">
+                      <ActionMenu
+                        title={formatTestTitle(test)}
+                        items={[
+                          { label: 'Қарау', to: `/admin/tests/${test.id}/view` },
+                          { label: 'Басқа банкке көшіру', onClick: () => setCopyTests([test]) },
+                          {
+                            label: test.published ? 'Жариялаудан алу' : 'Жариялау',
+                            disabled: submitting,
+                            onClick: () => void handlePublishToggle(test),
+                          },
+                          {
+                            label: 'Жою',
+                            variant: 'danger',
+                            disabled: submitting,
+                            onClick: () => setConfirmDelete({ id: test.id, title: formatTestTitle(test) }),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+
       {tests && tests.length > 0 ? (
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+        <div className="hidden md:block bg-white rounded-xl shadow-sm overflow-x-auto">
           <table className="w-full">
             <thead className="bg-gray-50">
               <tr>
@@ -262,7 +357,7 @@ export function TestBankDetailPage() {
                       className="cursor-pointer"
                     />
                   </td>
-                  <td colSpan={7}className="px-4 py-2 text-sm font-semibold text-gray-700">
+                  <td colSpan={7} className="px-4 py-2 text-sm font-semibold text-gray-700">
                     {group.label}
                     <span className="ml-2 font-normal text-gray-500">({group.tests.length})</span>
                   </td>
@@ -279,7 +374,7 @@ export function TestBankDetailPage() {
                       className="cursor-pointer"
                     />
                   </td>
-                  <td className="px-4 py-3 text-sm text-gray-900">{formatTestTitle(test)}</td>
+                  <td className="px-4 py-3 text-sm text-gray-900 min-w-48">{formatTestTitle(test)}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{test.subject}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{getCreatorName(test.createdBy)}</td>
                   <td className="px-4 py-3 text-sm text-gray-500">{test.questionCount}</td>

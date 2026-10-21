@@ -5,6 +5,7 @@ import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
 
 /** Price per 1M tokens (input / output), Anthropic API rates. */
 const MODEL_OPTIONS = [
@@ -26,7 +27,7 @@ export function AiSettingsPage() {
 
   return (
     <div className="max-w-2xl">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">AI баптаулары</h1>
+      <PageHeader title="AI баптаулары" />
       {data ? (
         // Remount the form with fresh state after each save
         <AiSettingsForm key={`${data.model}|${data.keyMask}`} settings={data} onSaved={refetch} />
@@ -77,12 +78,12 @@ function AiSettingsForm({ settings, onSaved }: { settings: AiSettings; onSaved: 
         void submit(false)
       }}
     >
-      <section className="bg-white rounded-xl shadow-sm p-6 flex flex-col gap-4">
+      <section className="bg-white rounded-xl shadow-sm p-4 sm:p-6 flex flex-col gap-4">
         <h2 className="text-lg font-semibold text-gray-900">Claude API кілті</h2>
         <div className="text-sm text-gray-600">
           Ағымдағы кілт:{' '}
           {settings.keyMask ? (
-            <span className="font-mono text-gray-900">{settings.keyMask}</span>
+            <span className="font-mono text-gray-900 break-all">{settings.keyMask}</span>
           ) : (
             <span className="text-red-600">орнатылмаған</span>
           )}
@@ -104,7 +105,7 @@ function AiSettingsForm({ settings, onSaved }: { settings: AiSettings; onSaved: 
         </p>
       </section>
 
-      <section className="bg-white rounded-xl shadow-sm p-6 flex flex-col gap-3">
+      <section className="bg-white rounded-xl shadow-sm p-4 sm:p-6 flex flex-col gap-3">
         <h2 className="text-lg font-semibold text-gray-900">Модель</h2>
         <p className="text-xs text-gray-500">
           Сұрақтарды генерациялау мен анықтамалар үшін ортақ. Баға — 1 млн токен үшін (кіріс / шығыс).
@@ -119,17 +120,17 @@ function AiSettingsForm({ settings, onSaved }: { settings: AiSettings; onSaved: 
             <input
               type="radio"
               name="ai-model"
-              className="mt-1"
+              className="mt-1 shrink-0 pointer-coarse:size-5"
               checked={selected === m.id}
               onChange={() => setSelected(m.id)}
             />
-            <span className="flex-1">
+            <span className="min-w-0 flex-1">
               <span className="font-medium text-gray-900">{m.label}</span>
               {m.id === settings.defaultModel && <span className="ml-2 text-xs text-blue-600">әдепкі</span>}
               <span className="block text-sm text-gray-500">{m.note}</span>
-              <span className="block text-xs text-gray-400 font-mono">{m.id}</span>
+              <span className="block text-xs text-gray-400 font-mono break-all">{m.id}</span>
             </span>
-            <span className="text-sm text-gray-600 whitespace-nowrap">{m.price}</span>
+            <span className="shrink-0 text-xs sm:text-sm text-gray-600 whitespace-nowrap">{m.price}</span>
           </label>
         ))}
         <label
@@ -140,11 +141,11 @@ function AiSettingsForm({ settings, onSaved }: { settings: AiSettings; onSaved: 
           <input
             type="radio"
             name="ai-model"
-            className="mt-1"
+            className="mt-1 shrink-0 pointer-coarse:size-5"
             checked={selected === CUSTOM}
             onChange={() => setSelected(CUSTOM)}
           />
-          <span className="flex-1">
+          <span className="min-w-0 flex-1">
             <span className="font-medium text-gray-900">Басқа модель (қолмен енгізу)</span>
             <span className="block text-sm text-gray-500">
               Жаңа модель шықса немесе атауы өзгерсе. Сақтау кезінде тексеріледі.
@@ -163,7 +164,7 @@ function AiSettingsForm({ settings, onSaved }: { settings: AiSettings; onSaved: 
         {selected !== CUSTOM && modelError && <p className="text-sm text-red-500">{modelError}</p>}
       </section>
 
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 [&>button]:flex-1 sm:[&>button]:flex-none">
         <Button
           type="button"
           variant="secondary"

@@ -1,14 +1,23 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getClasses, getUsers, getSubjects, getResultsByBankAndClassLevel } from '@/services/db'
 import { useBank } from '@/context/BankContext'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { StatGrid, StatCard } from '@/components/ui/StatGrid'
 import type { ClassLevel, TestResult } from '@/types'
 import { computeOverallStats, groupByClass, groupBySubject } from './analytics/analyticsUtils'
 import { getScoreColor, getGradeColor } from '@/utils/scoreUtils'
 import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 
 type Tab = 'classes' | 'subjects'
+
+const SELECT_CLASS =
+  'min-w-0 flex-1 sm:flex-none px-2 py-1.5 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white'
+
+// Рейтинг сравнивают по строкам — оставляем таблицу (не карточки), первая колонка закреплена при прокрутке
+const STICKY_TH = 'sticky left-0 z-10 bg-gray-50 px-3 sm:px-4 py-3 text-sm font-medium text-gray-500'
+const STICKY_TD = 'sticky left-0 z-10 bg-white px-3 sm:px-4 py-3 text-sm font-medium text-gray-900'
 
 export function AdminAnalyticsPage() {
   const { data: classes, loading: loadingClasses } = useFirestoreQuery(() => getClasses())
@@ -20,11 +29,13 @@ export function AdminAnalyticsPage() {
   const [filterSubjectId, setFilterSubjectId] = useState('')
   const [activeTab, setActiveTab] = useState<Tab>('classes')
 
-  // Reset filters when bank changes
-  useEffect(() => {
+  // Reset filters when bank changes (во время рендера, без лишнего прохода через эффект)
+  const [filtersBankId, setFiltersBankId] = useState(selectedBankId)
+  if (filtersBankId !== selectedBankId) {
+    setFiltersBankId(selectedBankId)
     setFilterClassLevel('')
     setFilterSubjectId('')
-  }, [selectedBankId])
+  }
 
   const { data: levelResults, loading: loadingResults } = useFirestoreQuery(
     () => selectedBankId && filterClassLevel
@@ -73,21 +84,22 @@ export function AdminAnalyticsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Аналитика</h1>
+      <PageHeader title="Аналитика" />
 
       {/* Filters */}
       {selectedBankId && (
-        <div className="flex flex-wrap items-center gap-4 mb-6">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4 mb-6">
           <div className="flex items-center gap-2">
-            <label className="text-sm text-gray-600">Параллель (сынып):</label>
+            <label htmlFor="analytics-level" className="shrink-0 text-sm text-gray-600">Параллель (сынып):</label>
             <select
+              id="analytics-level"
               value={filterClassLevel}
               onChange={(e) => {
                 const level = e.target.value ? (Number(e.target.value) as ClassLevel) : ''
                 setFilterClassLevel(level)
                 setFilterSubjectId('')
               }}
-              className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+              className={SELECT_CLASS}
             >
               <option value="" disabled>Параллельді таңдаңыз</option>
               {CLASS_LEVELS.map((l) => (
@@ -98,11 +110,12 @@ export function AdminAnalyticsPage() {
 
           {filterClassLevel && (
             <div className="flex items-center gap-2">
-              <label className="text-sm text-gray-600">Пән:</label>
+              <label htmlFor="analytics-subject" className="shrink-0 text-sm text-gray-600">Пән:</label>
               <select
+                id="analytics-subject"
                 value={filterSubjectId}
                 onChange={(e) => setFilterSubjectId(e.target.value)}
-                className="px-2 py-1 border border-gray-300 rounded-lg text-sm"
+                className={SELECT_CLASS}
               >
                 <option value="">Барлығы</option>
                 {subjects?.map((s) => (
@@ -124,33 +137,31 @@ export function AdminAnalyticsPage() {
         <>
           {/* Overall Stats Cards */}
           {overallStats && (
-            <div className="grid grid-cols-3 gap-4 mb-6">
-              <div className="bg-white rounded-lg p-3 shadow-sm">
-                <div className="text-2xl font-bold text-gray-900">
-                  {overallStats.uniqueStudents}
-                  {overallStats.enrolledStudents > 0 && (
-                    <span className="text-base font-normal text-gray-400"> / {overallStats.enrolledStudents}</span>
-                  )}
-                </div>
-                <div className="text-xs text-gray-500">Оқушылар тапсырды</div>
-              </div>
-              <div className="bg-white rounded-lg p-3 shadow-sm">
-                <div className="text-2xl font-bold text-blue-600">
-                  {overallStats.enrolledStudents > 0
-                    ? Math.round(overallStats.uniqueStudents / overallStats.enrolledStudents * 100)
-                    : 0}%
-                </div>
-                <div className="text-xs text-gray-500">Оқушылар қамтуы</div>
-              </div>
-              <div className="bg-white rounded-lg p-3 shadow-sm">
-                <div className="text-2xl font-bold text-gray-900">{overallStats.avgScore}%</div>
-                <div className="text-xs text-gray-500">Орташа балл</div>
-              </div>
-            </div>
+            <StatGrid cols={3}>
+              <StatCard
+                label="Оқушылар тапсырды"
+                value={
+                  <>
+                    {overallStats.uniqueStudents}
+                    {overallStats.enrolledStudents > 0 && (
+                      <span className="text-base font-normal text-gray-400"> / {overallStats.enrolledStudents}</span>
+                    )}
+                  </>
+                }
+              />
+              <StatCard
+                tone="blue"
+                label="Оқушылар қамтуы"
+                value={`${overallStats.enrolledStudents > 0
+                  ? Math.round(overallStats.uniqueStudents / overallStats.enrolledStudents * 100)
+                  : 0}%`}
+              />
+              <StatCard label="Орташа балл" value={`${overallStats.avgScore}%`} />
+            </StatGrid>
           )}
 
           {/* Tabs */}
-          <div className="flex gap-1 mb-4 border-b border-gray-200">
+          <div className="flex gap-1 mb-4 border-b border-gray-200 [&>button]:flex-1 sm:[&>button]:flex-none">
             {([
               { key: 'classes' as Tab, label: 'Сыныптар бойынша' },
               { key: 'subjects' as Tab, label: 'Пәндер бойынша' },
@@ -172,30 +183,30 @@ export function AdminAnalyticsPage() {
           {/* Tab Content */}
           {activeTab === 'classes' && (
             classRows.length > 0 ? (
-              <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+              <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Сынып</th>
-                      <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Қамту</th>
-                      <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Орташа балл</th>
-                      <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Орташа баға</th>
+                      <th className={`text-left ${STICKY_TH}`}>Сынып</th>
+                      <th className="text-center px-3 sm:px-4 py-3 text-sm font-medium text-gray-500">Қамту</th>
+                      <th className="text-center px-3 sm:px-4 py-3 text-sm font-medium text-gray-500">Орташа балл</th>
+                      <th className="text-center px-3 sm:px-4 py-3 text-sm font-medium text-gray-500">Орташа баға</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {classRows.map((row) => (
                       <tr key={row.classId} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 text-sm font-medium text-gray-900">{row.className}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 text-center">
+                        <td className={STICKY_TD}>{row.className}</td>
+                        <td className="px-3 sm:px-4 py-3 text-sm text-gray-600 text-center">
                           {row.uniqueStudents}
                           {row.enrolledStudents > 0 && (
                             <span className="text-gray-400"> / {row.enrolledStudents}</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-3 sm:px-4 py-3 text-center">
                           <ScoreBadge score={row.avgScore} />
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-3 sm:px-4 py-3 text-center">
                           <GradeBadge grade={row.avgGrade} />
                         </td>
                       </tr>
@@ -210,25 +221,25 @@ export function AdminAnalyticsPage() {
 
           {activeTab === 'subjects' && (
             subjectRows.length > 0 ? (
-              <div className="bg-white rounded-xl shadow-sm overflow-hidden">
+              <div className="bg-white rounded-xl shadow-sm overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Пән</th>
-                      <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Оқушылар тапсырды</th>
-                      <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Орташа балл</th>
-                      <th className="text-center px-4 py-3 text-sm font-medium text-gray-500">Орташа баға</th>
+                      <th className={`text-left ${STICKY_TH}`}>Пән</th>
+                      <th className="text-center px-3 sm:px-4 py-3 text-sm font-medium text-gray-500">Оқушылар тапсырды</th>
+                      <th className="text-center px-3 sm:px-4 py-3 text-sm font-medium text-gray-500">Орташа балл</th>
+                      <th className="text-center px-3 sm:px-4 py-3 text-sm font-medium text-gray-500">Орташа баға</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {subjectRows.map((row) => (
                       <tr key={row.subjectId} className="hover:bg-gray-50">
-                        <td className="px-4 py-3 text-sm font-medium text-gray-900">{row.subjectName}</td>
-                        <td className="px-4 py-3 text-sm text-gray-600 text-center">{row.uniqueStudents}</td>
-                        <td className="px-4 py-3 text-center">
+                        <td className={STICKY_TD}>{row.subjectName}</td>
+                        <td className="px-3 sm:px-4 py-3 text-sm text-gray-600 text-center">{row.uniqueStudents}</td>
+                        <td className="px-3 sm:px-4 py-3 text-center">
                           <ScoreBadge score={row.avgScore} />
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-3 sm:px-4 py-3 text-center">
                           <GradeBadge grade={row.avgGrade} />
                         </td>
                       </tr>

@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ActionMenu } from '@/components/ui/ActionMenu'
 import { isBankOpen } from '@/utils/testTitle'
 import type { TestBank } from '@/types'
 
@@ -130,49 +132,64 @@ export function TestBanksPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Тест банктары</h1>
-        <Button onClick={() => { resetForm(); setShowCreate(true) }}>Банк жасау</Button>
-      </div>
+      <PageHeader
+        title="Тест банктары"
+        actions={<Button onClick={() => { resetForm(); setShowCreate(true) }}>Банк жасау</Button>}
+      />
 
       {banks && banks.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
           {banks.map((bank) => {
             const testsCount = getTestsCountForBank(bank.id)
             const publishedCount = getPublishedCountForBank(bank.id)
             return (
-              <div key={bank.id} className="bg-white rounded-xl shadow-sm p-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <Link to={`/admin/test-banks/${bank.id}`} className="font-medium text-gray-900 hover:text-blue-600">
+              <div key={bank.id} className="bg-white rounded-xl shadow-sm p-4 flex flex-col gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <Link
+                      to={`/admin/test-banks/${bank.id}`}
+                      className="font-medium text-gray-900 hover:text-blue-600 break-words"
+                    >
                       {bank.name}
                     </Link>
-                    <div className="flex items-center gap-3 mt-2 text-sm text-gray-500">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-sm text-gray-500">
                       <span>{bank.quarter} тоқсан</span>
                       <span>{bank.academicYear}–{bank.academicYear + 1} оқу жылы</span>
                     </div>
-                    <div className="flex items-center gap-2 mt-2">
-                      <Badge variant={isBankOpen(bank) ? 'success' : 'danger'}>
-                        {isBankOpen(bank) ? 'Модераторларға ашық' : '🔒 Жабық'}
-                      </Badge>
-                      <Badge variant="info">Тесттер: {testsCount}</Badge>
-                      {testsCount > 0 && (
-                        <Badge variant="success">Жарияланған: {publishedCount}</Badge>
-                      )}
-                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      className="text-xs"
-                      isLoading={togglingId === bank.id}
-                      onClick={() => void handleToggleLock(bank)}
-                    >
-                      {isBankOpen(bank) ? 'Жабу' : 'Ашу'}
-                    </Button>
-                    <Link to={`/admin/test-banks/${bank.id}`}>
-                      <Button variant="secondary" className="text-xs">Толығырақ</Button>
-                    </Link>
+                  {/* Телефон: редкие действия в меню «⋯» */}
+                  <div className="sm:hidden -mr-2 -mt-2">
+                    <ActionMenu
+                      title={bank.name}
+                      items={[
+                        { label: 'Өңдеу', onClick: () => openEdit(bank.id) },
+                        { label: 'Жою', variant: 'danger', onClick: () => setConfirmDelete(bank.id) },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={isBankOpen(bank) ? 'success' : 'danger'}>
+                    {isBankOpen(bank) ? 'Модераторларға ашық' : '🔒 Жабық'}
+                  </Badge>
+                  <Badge variant="info">Тесттер: {testsCount}</Badge>
+                  {testsCount > 0 && (
+                    <Badge variant="success">Жарияланған: {publishedCount}</Badge>
+                  )}
+                </div>
+                <div className="mt-auto flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    className="text-xs"
+                    isLoading={togglingId === bank.id}
+                    onClick={() => void handleToggleLock(bank)}
+                  >
+                    {isBankOpen(bank) ? 'Жабу' : 'Ашу'}
+                  </Button>
+                  <Link to={`/admin/test-banks/${bank.id}`}>
+                    <Button variant="secondary" className="text-xs">Толығырақ</Button>
+                  </Link>
+                  <div className="hidden sm:flex items-center gap-2 ml-auto">
                     <Button variant="secondary" className="text-xs" onClick={() => openEdit(bank.id)}>
                       Өңдеу
                     </Button>
@@ -201,7 +218,7 @@ export function TestBanksPage() {
             onChange={(e) => setName(e.target.value)}
             placeholder="3 тоқсан 2025"
           />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <label className="text-sm font-medium text-gray-700">Тоқсан</label>
               <select
@@ -232,7 +249,7 @@ export function TestBanksPage() {
               type="checkbox"
               checked={openForModerators}
               onChange={(e) => setOpenForModerators(e.target.checked)}
-              className="w-4 h-4 mt-0.5 cursor-pointer"
+              className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 mt-0.5 shrink-0 cursor-pointer"
             />
             <span>
               Модераторларға бірден ашу
@@ -256,7 +273,7 @@ export function TestBanksPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
               <label className="text-sm font-medium text-gray-700">Тоқсан</label>
               <select
