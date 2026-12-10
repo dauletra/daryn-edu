@@ -13,6 +13,7 @@ import { classesForBank } from '@/utils/academicYear'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ActionMenu } from '@/components/ui/ActionMenu'
@@ -77,6 +78,7 @@ export function TestBankDetailPage() {
   const [activating, setActivating] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
+  const [confirmUnpublish, setConfirmUnpublish] = useState<Test | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [copyTests, setCopyTests] = useState<Test[]>([])
@@ -135,6 +137,12 @@ export function TestBankDetailPage() {
     } finally {
       setActivating(false)
     }
+  }
+
+  // Снятие с публикации прячет тест от учеников — сначала спрашиваем
+  const requestPublishToggle = (test: Test) => {
+    if (test.published) setConfirmUnpublish(test)
+    else void handlePublishToggle(test)
   }
 
   const handlePublishToggle = async (test: Test) => {
@@ -215,6 +223,16 @@ export function TestBankDetailPage() {
 
   return (
     <div>
+      <ConfirmModal
+        isOpen={!!confirmUnpublish}
+        title="Жариялаудан алу керек пе?"
+        confirmLabel="Жариялаудан алу"
+        isLoading={submitting}
+        onClose={() => setConfirmUnpublish(null)}
+        onConfirm={() => { const t = confirmUnpublish; setConfirmUnpublish(null); if (t) void handlePublishToggle(t) }}
+      >
+        <p>«{confirmUnpublish ? formatTestTitle(confirmUnpublish) : ''}» оқушылардан жасырылады: оны жаңадан бастау мүмкін болмайды. Бастаған оқушылар аяқтай алады, нәтижелер сақталады.</p>
+      </ConfirmModal>
       <PageHeader
         back={{ to: '/admin/test-banks', label: 'Тест банктары' }}
         title={formatBankTitle(bank)}
@@ -370,7 +388,7 @@ export function TestBankDetailPage() {
                           {
                             label: test.published ? 'Жариялаудан алу' : 'Жариялау',
                             disabled: submitting,
-                            onClick: () => void handlePublishToggle(test),
+                            onClick: () => requestPublishToggle(test),
                           },
                           {
                             label: 'Жою',
@@ -472,11 +490,11 @@ export function TestBankDetailPage() {
                         Көшіру
                       </button>
                       <button
-                        onClick={() => void handlePublishToggle(test)}
+                        onClick={() => requestPublishToggle(test)}
                         disabled={submitting}
                         className="text-sm text-indigo-600 hover:text-indigo-800 disabled:opacity-40 cursor-pointer"
                       >
-                        {test.published ? 'Алу' : 'Жариялау'}
+                        {test.published ? 'Жариялаудан алу' : 'Жариялау'}
                       </button>
                       <button
                         onClick={() => setConfirmDelete({ id: test.id, title: formatTestTitle(test) })}

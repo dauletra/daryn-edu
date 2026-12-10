@@ -14,6 +14,7 @@ import { useBank } from '@/context/BankContext'
 import { formatTestTitle } from '@/utils/testTitle'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -191,6 +192,9 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
     }
   }
 
+  // Тест пропадёт у учеников класса — сначала спрашиваем
+  const [confirmRemoveTest, setConfirmRemoveTest] = useState<string | null>(null)
+
   const handleRemoveTest = async (testId: string) => {
     if (!cls) return
     setSubmitting(true)
@@ -288,6 +292,16 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
 
   return (
     <div>
+      <ConfirmModal
+        isOpen={!!confirmRemoveTest}
+        title="Тестті сыныптан алу керек пе?"
+        confirmLabel="Сыныптан алу"
+        isLoading={submitting}
+        onClose={() => setConfirmRemoveTest(null)}
+        onConfirm={() => { const id = confirmRemoveTest; setConfirmRemoveTest(null); if (id) void handleRemoveTest(id) }}
+      >
+        <p>«{confirmRemoveTest ? getTestTitle(confirmRemoveTest) : ''}» {cls?.name} сыныбының оқушыларынан жасырылады. Жиналған нәтижелер сақталады.</p>
+      </ConfirmModal>
       <PageHeader
         back={{ to: backTo, label: backLabel }}
         title={cls.name}
@@ -470,10 +484,10 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
                 </span>
                 {!readOnly && (
                   <button
-                    onClick={() => handleRemoveTest(testId)}
+                    onClick={() => setConfirmRemoveTest(testId)}
                     className="shrink-0 px-2 py-1 pointer-coarse:py-2.5 rounded-md text-red-500 hover:text-red-700 hover:bg-red-50 text-xs cursor-pointer"
                   >
-                    Алу
+                    Сыныптан алу
                   </button>
                 )}
               </div>

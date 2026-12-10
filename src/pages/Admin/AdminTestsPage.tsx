@@ -6,6 +6,7 @@ import { formatTestTitle, formatBankTitle } from '@/utils/testTitle'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DataTable } from '@/components/ui/DataTable'
@@ -20,6 +21,7 @@ export function AdminTestsPage() {
 
   const [filterBankId, setFilterBankId] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [confirmUnpublish, setConfirmUnpublish] = useState<Test | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [copyTests, setCopyTests] = useState<Test[]>([])
@@ -58,6 +60,12 @@ export function AdminTestsPage() {
   // Only tests visible under the current filter count as selected
   const selectedTests = filteredTests.filter((t) => selectedIds.has(t.id))
 
+  // Снятие с публикации прячет тест от учеников — сначала спрашиваем
+  const requestPublishToggle = (test: Test) => {
+    if (test.published) setConfirmUnpublish(test)
+    else void handlePublishToggle(test)
+  }
+
   const handlePublishToggle = async (test: Test) => {
     setSubmitting(true)
     try {
@@ -88,6 +96,16 @@ export function AdminTestsPage() {
 
   return (
     <div>
+      <ConfirmModal
+        isOpen={!!confirmUnpublish}
+        title="Жариялаудан алу керек пе?"
+        confirmLabel="Жариялаудан алу"
+        isLoading={submitting}
+        onClose={() => setConfirmUnpublish(null)}
+        onConfirm={() => { const t = confirmUnpublish; setConfirmUnpublish(null); if (t) void handlePublishToggle(t) }}
+      >
+        <p>«{confirmUnpublish ? formatTestTitle(confirmUnpublish) : ''}» оқушылардан жасырылады: оны жаңадан бастау мүмкін болмайды. Бастаған оқушылар аяқтай алады, нәтижелер сақталады.</p>
+      </ConfirmModal>
       <PageHeader
         title="Тесттер"
         actions={selectedTests.length > 0 && (
@@ -181,7 +199,7 @@ export function AdminTestsPage() {
           {
             label: test.published ? 'Жариялаудан алу' : 'Жариялау',
             disabled: submitting,
-            onClick: () => void handlePublishToggle(test),
+            onClick: () => requestPublishToggle(test),
           },
           {
             label: 'Жою',

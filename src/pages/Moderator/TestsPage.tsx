@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { DataTable } from '@/components/ui/DataTable'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { AssignTestModal } from './AssignTestModal'
+import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import type { Test } from '@/types'
 import { useState, useMemo } from 'react'
 
@@ -56,6 +57,10 @@ export function TestsPage() {
   const myUnassigned = myTests.filter((t) => t.published && !isTestAssigned(t.id)).length
   const myReady = myTests.length - myDrafts - myUnassigned
 
+  // Снятие с публикации прячет тест от учеников — сначала спрашиваем
+  const [confirmUnpublish, setConfirmUnpublish] = useState<Test | null>(null)
+  const [unpublishing, setUnpublishing] = useState(false)
+
   const handlePublish = async (testId: string, publish: boolean) => {
     const test = tests?.find((t) => t.id === testId)
     if (!test) return
@@ -94,6 +99,22 @@ export function TestsPage() {
 
   return (
     <div>
+      <ConfirmModal
+        isOpen={!!confirmUnpublish}
+        title="Жариялаудан алу керек пе?"
+        confirmLabel="Жариялаудан алу"
+        isLoading={unpublishing}
+        onClose={() => setConfirmUnpublish(null)}
+        onConfirm={async () => {
+          if (!confirmUnpublish) return
+          setUnpublishing(true)
+          await handlePublish(confirmUnpublish.id, false)
+          setUnpublishing(false)
+          setConfirmUnpublish(null)
+        }}
+      >
+        <p>«{confirmUnpublish ? formatTestTitle(confirmUnpublish) : ''}» оқушылардан жасырылады: оны жаңадан бастау мүмкін болмайды. Бастаған оқушылар аяқтай алады, нәтижелер сақталады.</p>
+      </ConfirmModal>
       <PageHeader
         title="Тесттер"
         actions={selectedBankId && bankOpen && (
@@ -205,7 +226,7 @@ export function TestsPage() {
                                 (!bankOpen || test.published) && { label: 'Қарау', to: `/moderator/tests/${test.id}/view` },
                                 { label: 'Нәтижелер', to: `/moderator/tests/${test.id}/results` },
                                 test.published && !!classes && !!selectedBank && { label: 'Сыныптарға тағайындау', onClick: () => setAssignTarget({ test, justPublished: false }) },
-                                bankOpen && test.published && { label: 'Жариялаудан алу', onClick: () => void handlePublish(test.id, false) },
+                                bankOpen && test.published && { label: 'Жариялаудан алу', onClick: () => setConfirmUnpublish(test) },
                                 bankOpen && !test.published && { label: 'Жариялау', onClick: () => void handlePublish(test.id, true) },
                                 bankOpen && !test.published && { label: 'Жою', variant: 'danger', onClick: () => setConfirmDelete(test.id) },
                               ]}
@@ -225,8 +246,8 @@ export function TestsPage() {
                                 </Link>
                                 {test.published ? (
                                   <>
-                                    <Button variant="secondary" className="text-xs" onClick={() => void handlePublish(test.id, false)}>
-                                      Алу
+                                    <Button variant="secondary" className="text-xs" onClick={() => setConfirmUnpublish(test)}>
+                                      Жариялаудан алу
                                     </Button>
                                     <Link to={`/moderator/tests/${test.id}/view`}>
                                       <Button variant="secondary" className="text-xs">Қарау</Button>

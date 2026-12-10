@@ -13,9 +13,11 @@ import { useToast } from '@/context/ToastContext'
 interface TestViewPageProps {
   backTo: string
   backLabel: string
+  /** Admin: «назад» ведёт в банк этого теста — туда, откуда тест открыли. */
+  backToBank?: boolean
 }
 
-export function TestViewPage({ backTo, backLabel }: TestViewPageProps) {
+export function TestViewPage({ backTo, backLabel, backToBank }: TestViewPageProps) {
   const { id: testId } = useParams<{ id: string }>()
   const { showSuccess, showError } = useToast()
   const { user } = useAuth()
@@ -79,7 +81,7 @@ export function TestViewPage({ backTo, backLabel }: TestViewPageProps) {
     <div>
       {/* Header */}
       <PageHeader
-        back={{ to: backTo, label: backLabel }}
+        back={backToBank && test.testBankId ? { to: `/admin/test-banks/${test.testBankId}`, label: 'Банкке оралу' } : { to: backTo, label: backLabel }}
         title={test.title}
         subtitle={
           <>

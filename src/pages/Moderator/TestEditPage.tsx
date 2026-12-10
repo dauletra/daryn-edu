@@ -38,9 +38,11 @@ const CLASS_LEVELS: ClassLevel[] = [7, 8, 9, 10, 11]
 interface TestEditPageProps {
   backTo?: string
   backLabel?: string
+  /** Admin: «назад» ведёт в банк этого теста — туда, откуда тест открыли. */
+  backToBank?: boolean
 }
 
-export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тесттерге оралу' }: TestEditPageProps = {}) {
+export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тесттерге оралу', backToBank }: TestEditPageProps = {}) {
   const { id: testId } = useParams<{ id: string }>()
   const { showSuccess, showError } = useToast()
   const { user } = useAuth()
@@ -275,7 +277,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
     <div>
       {/* Header */}
       <PageHeader
-        back={{ to: backTo, label: backLabel }}
+        back={backToBank && test.testBankId ? { to: `/admin/test-banks/${test.testBankId}`, label: 'Банкке оралу' } : { to: backTo, label: backLabel }}
         title={test.title}
         subtitle={<>{test.subject} &middot; {test.timeLimit} мин &middot; оқушыға {test.questionCount} сұрақ</>}
         actions={!isLocked && (

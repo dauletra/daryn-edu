@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { createTest, getSubjects } from '@/services/db'
+import { createTest, getSubjects, getTestsByBank } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
@@ -12,8 +12,23 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import type { ClassLevel } from '@/types'
 import { LANGUAGES } from '@/types'
+import {
+  DEFAULT_TEST_SETTINGS,
+  parseTestFormMemory,
+  settingsForSubject,
+  variantNumbers,
+  type TestFormMemory,
+  type TestFormSettings,
+} from '@/utils/testFormDefaults'
 
 const CLASS_LEVELS: ClassLevel[] = [7, 8, 9, 10, 11]
+
+const memoryKey = (uid: string) => `test-form:${uid}`
+
+function readMemory(uid: string | undefined): TestFormMemory {
+  if (!uid) return {}
+  try { return parseTestFormMemory(localStorage.getItem(memoryKey(uid))) } catch { return {} }
+}
 
 export function TestCreatePage() {
   const { user } = useAuth()
@@ -29,16 +44,50 @@ export function TestCreatePage() {
   const testBankId = isOpenId(bankChoice)
     ? bankChoice!
     : isOpenId(selectedBankId) ? selectedBankId : openBanks[0]?.id ?? ''
-  const [subjectId, setSubjectId] = useState('')
-  const [classLevel, setClassLevel] = useState<ClassLevel>(10)
-  const [language, setLanguage] = useState('ru')
-  const [variantNumber, setVariantNumber] = useState('1')
-  const [timeLimit, setTimeLimit] = useState('30')
-  const [questionCount, setQuestionCount] = useState('20')
-  const [allowCalculator, setAllowCalculator] = useState(false)
-  const [allowPeriodicTable, setAllowPeriodicTable] = useState(false)
-  const [allowSolubilityTable, setAllowSolubilityTable] = useState(false)
-  const [allowActivitySeries, setAllowActivitySeries] = useState(false)
+  // Тесты банка: занятые номера вариантов и настройки моих прошлых тестов (≈ десятки reads)
+  const { data: bankTests } = useFirestoreQuery(
+    () => (testBankId ? getTestsByBank(testBankId) : Promise.resolve([])),
+    [testBankId]
+  )
+
+  // Форма начинается с того, что модератор делал в прошлый раз: предмет, параллель
+  // и настройки этого предмета (время, число вопросов, инструменты)
+  const [memory] = useState(() => readMemory(user?.uid))
+  const [initial] = useState(() =>
+    memory.subjectId ? settingsForSubject(memory.subjectId, memory, []) : DEFAULT_TEST_SETTINGS)
+  const [subjectChoice, setSubjectChoice] = useState<string | null>(null)
+  const subjectId = subjectChoice
+    ?? (subjects?.some((s) => s.id === memory.subjectId) ? memory.subjectId! : subjects?.length === 1 ? subjects[0].id : '')
+  const [classLevel, setClassLevel] = useState<ClassLevel>(memory.classLevel ?? 10)
+  const [language, setLanguage] = useState(initial.language)
+  const [timeLimit, setTimeLimit] = useState(String(initial.timeLimit))
+  const [questionCount, setQuestionCount] = useState(String(initial.questionCount))
+  const [allowCalculator, setAllowCalculator] = useState(initial.allowCalculator)
+  const [allowPeriodicTable, setAllowPeriodicTable] = useState(initial.allowPeriodicTable)
+  const [allowSolubilityTable, setAllowSolubilityTable] = useState(initial.allowSolubilityTable)
+  const [allowActivitySeries, setAllowActivitySeries] = useState(initial.allowActivitySeries)
+
+  const applySettings = (st: TestFormSettings) => {
+    setLanguage(st.language)
+    setTimeLimit(String(st.timeLimit))
+    setQuestionCount(String(st.questionCount))
+    setAllowCalculator(st.allowCalculator)
+    setAllowPeriodicTable(st.allowPeriodicTable)
+    setAllowSolubilityTable(st.allowSolubilityTable)
+    setAllowActivitySeries(st.allowActivitySeries)
+  }
+  const handleSubjectChange = (id: string) => {
+    setSubjectChoice(id)
+    if (id) applySettings(settingsForSubject(id, memory, (bankTests ?? []).filter((t) => t.createdBy === user?.uid)))
+  }
+
+  // Номер варианта: первый свободный в банке для предмета/параллели/языка, пока модератор
+  // не ввёл свой. Повтор номера даёт два теста с одинаковым названием.
+  const variants = subjectId && bankTests ? variantNumbers(bankTests, { subjectId, classLevel, language }) : null
+  const [variantTyped, setVariantTyped] = useState<{ key: string; value: string } | null>(null)
+  const variantKey = `${testBankId}|${subjectId}|${classLevel}|${language}`
+  const variantNumber = variantTyped?.key === variantKey ? variantTyped.value : String(variants?.next ?? 1)
+  const variantTaken = !!variants?.taken.includes(Number(variantNumber))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
 
@@ -62,6 +111,15 @@ export function TestCreatePage() {
 
     setSubmitting(true)
     try {
+      const settings: TestFormSettings = {
+        language: language.trim(),
+        timeLimit: Number(timeLimit),
+        questionCount: Number(questionCount),
+        allowCalculator,
+        allowPeriodicTable,
+        allowSolubilityTable,
+        allowActivitySeries,
+      }
       const testId = await createTest({
         testBankId,
         classLevel,
@@ -77,6 +135,10 @@ export function TestCreatePage() {
         allowSolubilityTable,
         allowActivitySeries,
       })
+      try {
+        const next: TestFormMemory = { subjectId, classLevel, bySubject: { ...memory.bySubject, [subjectId]: settings } }
+        localStorage.setItem(memoryKey(user!.uid), JSON.stringify(next))
+      } catch { /* storage unavailable: the form just starts from defaults next time */ }
       showSuccess('Тест жасалды')
       navigate(`/moderator/tests/${testId}/edit`)
     } catch (err) {
@@ -126,7 +188,7 @@ export function TestCreatePage() {
           <label className="text-sm font-medium text-gray-700">Пән</label>
           <select
             value={subjectId}
-            onChange={(e) => setSubjectId(e.target.value)}
+            onChange={(e) => handleSubjectChange(e.target.value)}
             className="px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="">Пәнді таңдаңыз</option>
@@ -150,14 +212,21 @@ export function TestCreatePage() {
               ))}
             </select>
           </div>
-          <Input
-            label="Нұсқа нөмірі"
-            type="number"
-            value={variantNumber}
-            onChange={(e) => setVariantNumber(e.target.value)}
-            error={errors.variantNumber}
-            min="1"
-          />
+          <div className="flex flex-col gap-1">
+            <Input
+              label="Нұсқа нөмірі"
+              type="number"
+              value={variantNumber}
+              onChange={(e) => setVariantTyped({ key: variantKey, value: e.target.value })}
+              error={errors.variantNumber}
+              min="1"
+            />
+            {variantTaken ? (
+              <p className="text-xs text-amber-700">Бұл нұсқа банкте бар — екі тесттің атауы бірдей болады</p>
+            ) : variants && variants.taken.length > 0 ? (
+              <p className="text-xs text-gray-500">Банкте бар нұсқалар: {variants.taken.join(', ')}</p>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex flex-col gap-1">
