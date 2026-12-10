@@ -13,6 +13,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { DataTable } from '@/components/ui/DataTable'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { AssignTestModal } from './AssignTestModal'
+import { VariantDistributionModal } from './VariantDistributionModal'
+import { classNamesUsing, variantGroupKey, variantGroups, type VariantGroup } from '@/utils/variants'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
 import type { Test } from '@/types'
 import { useState, useMemo } from 'react'
@@ -31,6 +33,7 @@ export function TestsPage() {
   const { data: classes, refetch: refetchClasses } = useFirestoreQuery(() => getClasses())
   // Assigning a test to classes: right after publishing, or from the «not assigned» badge
   const [assignTarget, setAssignTarget] = useState<{ test: Test; justPublished: boolean } | null>(null)
+  const [distTarget, setDistTarget] = useState<VariantGroup<Test> | null>(null)
   const { data: moderators } = useFirestoreQuery(() => getUsers('moderator'))
 
   const myTests = useMemo(() => tests?.filter((t) => t.createdBy === user?.uid) ?? [], [tests, user?.uid])
@@ -52,6 +55,12 @@ export function TestsPage() {
   const reach = (testId: string) => {
     const assigned = (classes ?? []).filter((c) => !c.archived && c.assignedTests?.includes(testId))
     return { classes: assigned.length, students: assigned.reduce((n, c) => n + (c.studentIds?.length ?? 0), 0) }
+  }
+  // Варианты одного теста (предмет, параллель, язык) — распределяются по классам вместе
+  const groupByKey = new Map(variantGroups(tests ?? []).map((g) => [g.key, g]))
+  const variantGroupOf = (test: Test) => {
+    const g = groupByKey.get(variantGroupKey(test))
+    return g && g.variants.length > 1 ? g : null
   }
   const myDrafts = myTests.filter((t) => !t.published).length
   const myUnassigned = myTests.filter((t) => t.published && !isTestAssigned(t.id)).length
@@ -193,7 +202,7 @@ export function TestsPage() {
                               <span>Уақыт: {test.timeLimit} мин</span>
                               {test.published && classes && reach(test.id).classes > 0 && (
                                 <span className="text-gray-600">
-                                  {reach(test.id).classes} сынып · тапсырды:{' '}
+                                  {classNamesUsing(test.id, classes)} · тапсырды:{' '}
                                   <strong className="font-medium">
                                     {completedByTest?.get(test.id) ?? '…'} / {reach(test.id).students}
                                   </strong>
@@ -215,6 +224,15 @@ export function TestsPage() {
                                   <Badge variant="danger">Ешбір сыныпқа тағайындалмаған · Тағайындау →</Badge>
                                 </button>
                               )}
+                              {variantGroupOf(test) && classes && selectedBank && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDistTarget(variantGroupOf(test))}
+                                  className="py-1 pointer-coarse:py-2 -my-1 pointer-coarse:-my-2 text-xs text-blue-600 hover:text-blue-800 cursor-pointer"
+                                >
+                                  Нұсқаларды бөлу ({variantGroupOf(test)!.variants.length}) →
+                                </button>
+                              )}
                             </div>
                           </div>
                           {/* Телефон: все действия в меню «⋯» */}
@@ -226,6 +244,7 @@ export function TestsPage() {
                                 (!bankOpen || test.published) && { label: 'Қарау', to: `/moderator/tests/${test.id}/view` },
                                 { label: 'Нәтижелер', to: `/moderator/tests/${test.id}/results` },
                                 test.published && !!classes && !!selectedBank && { label: 'Сыныптарға тағайындау', onClick: () => setAssignTarget({ test, justPublished: false }) },
+                                !!variantGroupOf(test) && !!classes && !!selectedBank && { label: 'Нұсқаларды бөлу', onClick: () => setDistTarget(variantGroupOf(test)) },
                                 bankOpen && test.published && { label: 'Жариялаудан алу', onClick: () => setConfirmUnpublish(test) },
                                 bankOpen && !test.published && { label: 'Жариялау', onClick: () => void handlePublish(test.id, true) },
                                 bankOpen && !test.published && { label: 'Жою', variant: 'danger', onClick: () => setConfirmDelete(test.id) },
@@ -322,12 +341,24 @@ export function TestsPage() {
         </>
       )}
 
+      {distTarget && selectedBank && classes && (
+        <VariantDistributionModal
+          key={distTarget.key}
+          group={distTarget}
+          bank={selectedBank}
+          classes={classes}
+          onClose={() => setDistTarget(null)}
+          onSaved={() => { setDistTarget(null); refetchClasses() }}
+        />
+      )}
+
       {assignTarget && selectedBank && classes && (
         <AssignTestModal
           key={assignTarget.test.id}
           test={assignTarget.test}
           bank={selectedBank}
           classes={classes}
+          bankTests={tests ?? undefined}
           justPublished={assignTarget.justPublished}
           onClose={() => setAssignTarget(null)}
           onAssigned={() => {

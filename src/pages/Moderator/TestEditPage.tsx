@@ -25,6 +25,7 @@ import { ActionMenu } from '@/components/ui/ActionMenu'
 import { QuestionForm } from './QuestionForm'
 import { AIQuestionGenerator } from './AIQuestionGenerator'
 import { AssignTestModal } from './AssignTestModal'
+import { classNamesUsing } from '@/utils/variants'
 import { MathText } from '@/components/ui/MathText'
 import { generateTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import { useAuth } from '@/hooks/useAuth'
@@ -489,7 +490,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                 <Badge variant="success">Жарияланған</Badge>{' '}
                 {classes && (
                   assignedCount > 0 ? (
-                    <span className="text-gray-600">{assignedCount} сыныпқа тағайындалған</span>
+                    <span className="text-gray-600">Сыныптар: {classNamesUsing(test.id, classes ?? [])}</span>
                   ) : (
                     <span className="text-red-600">Ешбір сыныпқа тағайындалмаған — оқушылар көрмейді</span>
                   )

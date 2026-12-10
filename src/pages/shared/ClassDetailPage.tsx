@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import {
-  getClass, getTestsByIds, getTestsByBank, getUsersByIds, getTestBanks,
-  assignTestToClass, removeTestFromClass,
+  getClass, getTestsByIds, getUsersByIds, getTestBanks,
+  removeTestFromClass,
   removeStudentFromClass, createStudentsBulk, deleteClass, updateClass, renameClass,
   getStudentPasswords,
 } from '@/services/db'
@@ -15,6 +15,7 @@ import { formatTestTitle } from '@/utils/testTitle'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { ConfirmModal } from '@/components/ui/ConfirmModal'
+import { ClassAssignTestsModal } from './ClassAssignTestsModal'
 import { Input } from '@/components/ui/Input'
 import { Badge } from '@/components/ui/Badge'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -34,22 +35,14 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const { data: testBanks } = useFirestoreQuery(() => getTestBanks())
   const { showSuccess, showError } = useToast()
   const { selectedBankId, selectedBank: contextBank } = useBank()
-  // Только то, что нужно странице: назначенные классу тесты и тесты выбранного банка
-  // (для назначения), ученики этого класса — а не все тесты и вся школа.
+  // Только то, что нужно странице: назначенные классу тесты и ученики этого класса —
+  // а не все тесты и вся школа. Тесты банка для назначения грузит само окно назначения.
   const assignedKey = (cls?.assignedTests ?? []).join(',')
   const { data: assignedTestsData } = useFirestoreQuery(
     () => (assignedKey ? getTestsByIds(assignedKey.split(',')) : Promise.resolve([])),
     [assignedKey]
   )
-  const { data: selectedBankTests } = useFirestoreQuery(
-    () => (selectedBankId ? getTestsByBank(selectedBankId) : Promise.resolve([])),
-    [selectedBankId]
-  )
-  const tests = useMemo(() => {
-    if (!assignedTestsData && !selectedBankTests) return null
-    const byId = new Map([...(selectedBankTests ?? []), ...(assignedTestsData ?? [])].map((t) => [t.id, t]))
-    return [...byId.values()]
-  }, [assignedTestsData, selectedBankTests])
+  const tests = assignedTestsData
   const studentIdsKey = (cls?.studentIds ?? []).join(',')
   const { data: classStudentsData, refetch: refetchStudents } = useFirestoreQuery(
     () => (studentIdsKey ? getUsersByIds(studentIdsKey.split(','), 'student') : Promise.resolve([])),
@@ -60,8 +53,6 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const [addStudentsModalOpen, setAddStudentsModalOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
 
-  // Assign test form — checkboxes only (bank comes from context)
-  const [selectedTestIds, setSelectedTestIds] = useState<Set<string>>(new Set())
 
   // Bulk add students
   const [bulkNames, setBulkNames] = useState('')
@@ -93,21 +84,20 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const passwordOf = (s: { uid: string; plainPassword?: string }) =>
     passwords?.get(s.uid) ?? s.plainPassword
   const [resetTarget, setResetTarget] = useState<{ uid: string; name: string; email: string } | null>(null)
-  const alreadyAssigned = new Set(cls?.assignedTests ?? [])
   // Past academic year: kept as history for reports, no edits
   const readOnly = !!cls?.archived
   const canDeleteClass =
     !readOnly &&
     (user?.role === 'admin' || (user?.role === 'moderator' && cls?.createdBy === user?.uid))
 
-  // Tests in selected bank (published only, not already assigned)
-  // Moderators see only their own tests; admin sees all
-  const bankTests = tests
-    ?.filter((t) => {
-      if (t.testBankId !== selectedBankId || !t.published || alreadyAssigned.has(t.id)) return false
-      return true
-    })
-    ?? []
+
+  // Банки для назначения: того же учебного года, что и класс; по умолчанию — активный банк класса
+  const assignBanks = (testBanks ?? [])
+    .filter((b) => cls?.academicYear === undefined || b.academicYear === cls.academicYear)
+    .sort((a, b) => b.academicYear - a.academicYear || b.quarter - a.quarter)
+  const assignBankId = assignBanks.find((b) => b.id === cls?.activeBankId)?.id
+    ?? assignBanks.find((b) => b.id === selectedBankId)?.id
+    ?? assignBanks[0]?.id ?? ''
 
   // Active bank helpers
   const activeBank = testBanks?.find((b) => b.id === cls?.activeBankId) ?? null
@@ -159,37 +149,6 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const getTestTitle = (testId: string) => {
     const t = tests?.find((x) => x.id === testId)
     return t ? formatTestTitle(t) : testId
-  }
-
-  const toggleTestSelection = (testId: string) => {
-    setSelectedTestIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(testId)) {
-        next.delete(testId)
-      } else {
-        next.add(testId)
-      }
-      return next
-    })
-  }
-
-  const handleAssignTests = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!cls || selectedTestIds.size === 0) return
-    setSubmitting(true)
-    try {
-      for (const testId of selectedTestIds) {
-        await assignTestToClass(cls.id, testId)
-      }
-      showSuccess(`${selectedTestIds.size} тест тағайындалды`)
-      setAssignModalOpen(false)
-      setSelectedTestIds(new Set())
-      refetch()
-    } catch (err) {
-      showError(err instanceof Error ? err.message : 'Тағайындау қатесі')
-    } finally {
-      setSubmitting(false)
-    }
   }
 
   // Тест пропадёт у учеников класса — сначала спрашиваем
@@ -526,61 +485,16 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
         </div>
       </Modal>
 
-      {/* Assign Test Modal — Checkboxes from current bank */}
-      <Modal
-        isOpen={assignModalOpen}
-        onClose={() => { setAssignModalOpen(false); setSelectedTestIds(new Set()) }}
-        title={`Тесттерді тағайындау — ${cls.name}`}
-      >
-        <form onSubmit={handleAssignTests} className="flex flex-col gap-4">
-          {contextBank && (
-            <p className="text-sm text-gray-500">
-              Тест банкі: <span className="font-medium text-gray-700">{contextBank.name}</span>
-              {' '}· {contextBank.quarter} тоқс. · {contextBank.academicYear}–{contextBank.academicYear + 1}
-            </p>
-          )}
-
-          <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-gray-700">Тесттер</label>
-            {!selectedBankId ? (
-              <p className="text-sm text-gray-400 py-2">Беттің жоғарғы жағынан тест банкін таңдаңыз</p>
-            ) : bankTests.length > 0 ? (
-              <div className="max-h-[50dvh] sm:max-h-64 overflow-y-auto overscroll-contain border border-gray-200 rounded-lg divide-y divide-gray-100">
-                {bankTests.map((t) => (
-                  <label
-                    key={t.id}
-                    className="flex items-center gap-3 px-4 py-3 pointer-coarse:py-3.5 hover:bg-gray-50 active:bg-gray-100 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedTestIds.has(t.id)}
-                      onChange={() => toggleTestSelection(t.id)}
-                      className="w-4 h-4 pointer-coarse:w-5 pointer-coarse:h-5 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-gray-900 break-words sm:truncate">{formatTestTitle(t)}</p>
-                      <p className="text-xs text-gray-500">{t.questionCount} сұрақ · {t.timeLimit} мин</p>
-                    </div>
-                  </label>
-                ))}
-              </div>
-            ) : (
-              <p className="text-sm text-gray-400 py-2">
-                Бұл банкте қолжетімді жарияланған тесттер жоқ (немесе барлығы тағайындалды)
-              </p>
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2 mt-2">
-            <Button variant="secondary" type="button" onClick={() => { setAssignModalOpen(false); setSelectedTestIds(new Set()) }}>
-              Болдырмау
-            </Button>
-            <Button type="submit" isLoading={submitting} disabled={selectedTestIds.size === 0}>
-              Тағайындау ({selectedTestIds.size})
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      {/* Назначение: параллель класса, один вариант на предмет */}
+      {assignModalOpen && assignBanks.length > 0 && (
+        <ClassAssignTestsModal
+          cls={cls}
+          banks={assignBanks}
+          initialBankId={assignBankId}
+          onClose={() => setAssignModalOpen(false)}
+          onSaved={() => { setAssignModalOpen(false); refetch() }}
+        />
+      )}
 
       {/* Bulk Add Students Modal */}
       <Modal

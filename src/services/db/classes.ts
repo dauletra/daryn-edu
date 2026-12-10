@@ -11,15 +11,47 @@ import {
   arrayRemove,
   query,
   where,
+  runTransaction,
 } from 'firebase/firestore'
 import { db } from '@/services/firebase'
 import type { Class, Test } from '@/types'
+import type { ClassTestChange } from '@/utils/variants'
 import { getCurrentAcademicYear } from '@/utils/academicYear'
 import { getTestsByIds } from './tests'
 
 export async function getClasses(): Promise<Class[]> {
   const snap = await getDocs(collection(db, 'classes'))
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Class)
+}
+
+/**
+ * Gives classes a variant and takes away their other variants of the same test, in one
+ * transaction: reads each class fresh (1 read per class), so a test someone else assigned
+ * meanwhile is kept.
+ */
+export async function applyClassTestChanges(changes: ClassTestChange[]): Promise<void> {
+  if (changes.length === 0) return
+  // Several subjects of one class → one write of that class
+  const byClass = new Map<string, { add: string[]; remove: Set<string> }>()
+  for (const c of changes) {
+    const entry = byClass.get(c.classId) ?? { add: [], remove: new Set<string>() }
+    if (c.addId) entry.add.push(c.addId)
+    c.removeIds.forEach((id) => entry.remove.add(id))
+    byClass.set(c.classId, entry)
+  }
+  const classIds = [...byClass.keys()]
+  await runTransaction(db, async (tx) => {
+    const refs = classIds.map((id) => doc(db, 'classes', id))
+    const snaps = await Promise.all(refs.map((r) => tx.get(r)))
+    snaps.forEach((snap, i) => {
+      if (!snap.exists()) return
+      const { add, remove } = byClass.get(classIds[i])!
+      const current = (snap.data().assignedTests as string[] | undefined) ?? []
+      const next = current.filter((id) => !remove.has(id))
+      for (const id of add) if (!next.includes(id)) next.push(id)
+      tx.update(refs[i], { assignedTests: next })
+    })
+  })
 }
 
 /** Classes the test is assigned to: only those, not the whole school. */

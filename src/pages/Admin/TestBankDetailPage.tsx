@@ -19,6 +19,8 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import type { Test } from '@/types'
 import { CopyTestsModal } from './CopyTestsModal'
+import { VariantDistributionModal } from '@/pages/Moderator/VariantDistributionModal'
+import { variantGroupKey, variantGroups, type VariantGroup } from '@/utils/variants'
 
 type GroupBy = 'none' | 'class' | 'subject'
 
@@ -82,6 +84,7 @@ export function TestBankDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [copyTests, setCopyTests] = useState<Test[]>([])
+  const [distTarget, setDistTarget] = useState<VariantGroup<Test> | null>(null)
   const [groupBy, setGroupBy] = useState<GroupBy>('none')
 
   if (loadingBank || loadingTests || loadingModerators || loadingBanks) return <LoadingSpinner />
@@ -106,6 +109,12 @@ export function TestBankDetailPage() {
   // current class of the year has to be switched at the start of a quarter
   const bankClasses = classes ? classesForBank(classes, bank.academicYear) : []
   const activeCount = bankClasses.filter((c) => c.activeBankId === bank.id).length
+  // Варианты одного теста (предмет, параллель, язык): «Нұсқалар» — у групп из 2+ вариантов
+  const groupByKey = new Map(variantGroups(tests ?? []).map((g) => [g.key, g]))
+  const variantGroupOf = (test: Test) => {
+    const g = groupByKey.get(variantGroupKey(test))
+    return g && g.variants.length > 1 ? g : null
+  }
   const getBankTitle = (bankId?: string) => {
     const b = bankId ? banks?.find((x) => x.id === bankId) : undefined
     return b ? formatBankTitle(b) : null
@@ -385,6 +394,7 @@ export function TestBankDetailPage() {
                         items={[
                           { label: 'Қарау', to: `/admin/tests/${test.id}/view` },
                           { label: 'Басқа банкке көшіру', onClick: () => setCopyTests([test]) },
+                          !!variantGroupOf(test) && !!classes && { label: 'Нұсқаларды бөлу', onClick: () => setDistTarget(variantGroupOf(test)) },
                           {
                             label: test.published ? 'Жариялаудан алу' : 'Жариялау',
                             disabled: submitting,
@@ -489,6 +499,14 @@ export function TestBankDetailPage() {
                       >
                         Көшіру
                       </button>
+                      {variantGroupOf(test) && classes && (
+                        <button
+                          onClick={() => setDistTarget(variantGroupOf(test))}
+                          className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer whitespace-nowrap"
+                        >
+                          Нұсқалар
+                        </button>
+                      )}
                       <button
                         onClick={() => requestPublishToggle(test)}
                         disabled={submitting}
@@ -566,6 +584,17 @@ export function TestBankDetailPage() {
           </div>
         </div>
       </Modal>
+
+      {distTarget && bank && classes && (
+        <VariantDistributionModal
+          key={distTarget.key}
+          group={distTarget}
+          bank={bank}
+          classes={classes}
+          onClose={() => setDistTarget(null)}
+          onSaved={() => { setDistTarget(null); refetchClasses() }}
+        />
+      )}
 
       <CopyTestsModal
         tests={copyTests}
