@@ -12,6 +12,8 @@ import { Modal } from '@/components/ui/Modal'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { DataTable } from '@/components/ui/DataTable'
 import { ActionMenu } from '@/components/ui/ActionMenu'
+import { AssignTestModal } from './AssignTestModal'
+import type { Test } from '@/types'
 import { useState, useMemo } from 'react'
 
 export function TestsPage() {
@@ -25,7 +27,9 @@ export function TestsPage() {
     () => selectedBankId ? getTestsByBank(selectedBankId) : Promise.resolve([]),
     [selectedBankId]
   )
-  const { data: classes } = useFirestoreQuery(() => getClasses())
+  const { data: classes, refetch: refetchClasses } = useFirestoreQuery(() => getClasses())
+  // Assigning a test to classes: right after publishing, or from the «not assigned» badge
+  const [assignTarget, setAssignTarget] = useState<{ test: Test; justPublished: boolean } | null>(null)
   const { data: moderators } = useFirestoreQuery(() => getUsers('moderator'))
 
   const myTests = useMemo(() => tests?.filter((t) => t.createdBy === user?.uid) ?? [], [tests, user?.uid])
@@ -44,6 +48,8 @@ export function TestsPage() {
       await setTestPublished(test, publish)
       showSuccess(publish ? 'Тест жарияланды' : 'Тест жарияланымнан алынды')
       refetch()
+      // Students see the test only once it is assigned to classes: offer that right away
+      if (publish && !isTestAssigned(testId)) setAssignTarget({ test: { ...test, published: true }, justPublished: true })
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Қате')
     }
@@ -141,7 +147,15 @@ export function TestsPage() {
                                 {test.published ? 'Жарияланған' : 'Жоба'}
                               </Badge>
                               {test.published && !isTestAssigned(test.id) && (
-                                <Badge variant="danger">Ешбір сыныпқа тағайындалмаған</Badge>
+                                <button
+                                  type="button"
+                                  onClick={() => setAssignTarget({ test, justPublished: false })}
+                                  disabled={!classes || !selectedBank}
+                                  className="cursor-pointer rounded-sm py-1 pointer-coarse:py-2 -my-1 pointer-coarse:-my-2"
+                                  title="Сыныптарға тағайындау"
+                                >
+                                  <Badge variant="danger">Ешбір сыныпқа тағайындалмаған · Тағайындау →</Badge>
+                                </button>
                               )}
                             </div>
                           </div>
@@ -153,6 +167,7 @@ export function TestsPage() {
                                 bankOpen && { label: test.published ? 'Параметрлер' : 'Өңдеу', to: `/moderator/tests/${test.id}/edit` },
                                 (!bankOpen || test.published) && { label: 'Қарау', to: `/moderator/tests/${test.id}/view` },
                                 { label: 'Нәтижелер', to: `/moderator/tests/${test.id}/results` },
+                                test.published && !!classes && !!selectedBank && { label: 'Сыныптарға тағайындау', onClick: () => setAssignTarget({ test, justPublished: false }) },
                                 bankOpen && test.published && { label: 'Жариялаудан алу', onClick: () => void handlePublish(test.id, false) },
                                 bankOpen && !test.published && { label: 'Жариялау', onClick: () => void handlePublish(test.id, true) },
                                 bankOpen && !test.published && { label: 'Жою', variant: 'danger', onClick: () => setConfirmDelete(test.id) },
@@ -247,6 +262,21 @@ export function TestsPage() {
             </div>
           )}
         </>
+      )}
+
+      {assignTarget && selectedBank && classes && (
+        <AssignTestModal
+          key={assignTarget.test.id}
+          test={assignTarget.test}
+          bank={selectedBank}
+          classes={classes}
+          justPublished={assignTarget.justPublished}
+          onClose={() => setAssignTarget(null)}
+          onAssigned={() => {
+            setAssignTarget(null)
+            refetchClasses()
+          }}
+        />
       )}
 
       <Modal isOpen={!!confirmDelete} onClose={() => setConfirmDelete(null)} title="Тестті жою керек пе?">

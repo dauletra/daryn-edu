@@ -108,6 +108,17 @@ export async function assignTestToClass(classId: string, testId: string): Promis
   })
 }
 
+/** Assigns one test to several classes in one batch (one write per class). */
+export async function assignTestToClasses(classIds: string[], testId: string): Promise<void> {
+  for (let i = 0; i < classIds.length; i += 500) {
+    const batch = writeBatch(db)
+    for (const id of classIds.slice(i, i + 500)) {
+      batch.update(doc(db, 'classes', id), { assignedTests: arrayUnion(testId) })
+    }
+    await batch.commit()
+  }
+}
+
 export async function removeTestFromClass(classId: string, testId: string): Promise<void> {
   await updateDoc(doc(db, 'classes', classId), {
     assignedTests: arrayRemove(testId),

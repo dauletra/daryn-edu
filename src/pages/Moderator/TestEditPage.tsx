@@ -11,6 +11,8 @@ import {
   getActiveResultsForTest,
   getSubjects,
   amendQuestionFn,
+  getClasses,
+  setTestPublished,
 } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
@@ -22,6 +24,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { QuestionForm } from './QuestionForm'
 import { AIQuestionGenerator } from './AIQuestionGenerator'
+import { AssignTestModal } from './AssignTestModal'
 import { MathText } from '@/components/ui/MathText'
 import { generateTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import { useAuth } from '@/hooks/useAuth'
@@ -52,6 +55,12 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
     [testId]
   )
   const { data: subjects } = useFirestoreQuery(() => getSubjects())
+  // Классы — для панели публикации: сколько классов получили тест и окно назначения
+  const { data: classes, refetch: refetchClasses } = useFirestoreQuery(() => getClasses())
+
+  // Publishing from the editor, then assigning to classes right away
+  const [publishing, setPublishing] = useState(false)
+  const [assignOpen, setAssignOpen] = useState<'afterPublish' | 'manual' | null>(null)
 
   const [showAddForm, setShowAddForm] = useState(false)
   const [showAIGenerator, setShowAIGenerator] = useState(false)
@@ -221,7 +230,26 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
     }
   }
 
-  if (loadingTest || loadingQuestions || loadingBanks) return <LoadingSpinner />
+  const handlePublishToggle = async (publish: boolean) => {
+    if (!test) return
+    setPublishing(true)
+    try {
+      await setTestPublished(test, publish)
+      showSuccess(publish ? 'Тест жарияланды' : 'Тест жарияланымнан алынды')
+      refetchTest()
+      // Published is only half the job: students see the test once it is assigned to classes
+      if (publish) setAssignOpen('afterPublish')
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setPublishing(false)
+    }
+  }
+
+  // Спиннер — только при первой загрузке этого теста: refetch после правок не прячет страницу
+  // (иначе она мигает, а окно назначения после публикации пересоздаётся)
+  const firstLoad = (loadingTest && test?.id !== testId) || (loadingQuestions && !questions)
+  if (firstLoad || loadingBanks) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
 
   const voidedCount = questions?.filter((q) => q.voided).length ?? 0
@@ -239,6 +267,9 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   // Answer-key fix and voiding regrade results, so they stay available on a published test
   const canAmend = !isLocked
   const canFixKey = canAmend && (isPublished || inUse)
+  // Publish panel: drafts need enough questions; a published test still needs classes
+  const missingQuestions = Math.max(0, test.questionCount - bankCount)
+  const assignedCount = classes?.filter((c) => !c.archived && c.assignedTests?.includes(test.id)).length ?? 0
 
   return (
     <div>
@@ -445,6 +476,82 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
             {canEditQuestions ? 'Сұрақтар әлі жоқ. Алғашқы сұрақты қосыңыз.' : 'Сұрақтар жоқ.'}
           </p>
         )
+      )}
+
+      {/* Панель публикации: закреплена внизу экрана — статус теста и следующий шаг всегда на виду */}
+      {!isLocked && (
+        <div className="sticky bottom-0 z-10 -mx-4 sm:-mx-6 -mb-4 sm:-mb-6 mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-gray-200 bg-white px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="min-w-0 flex-1 text-sm">
+            {isPublished ? (
+              <>
+                <Badge variant="success">Жарияланған</Badge>{' '}
+                {classes && (
+                  assignedCount > 0 ? (
+                    <span className="text-gray-600">{assignedCount} сыныпқа тағайындалған</span>
+                  ) : (
+                    <span className="text-red-600">Ешбір сыныпқа тағайындалмаған — оқушылар көрмейді</span>
+                  )
+                )}
+              </>
+            ) : (
+              <>
+                <Badge variant="warning">Жоба</Badge>{' '}
+                <span className="text-gray-600">
+                  {bankCount} / {test.questionCount} сұрақ
+                </span>
+                {missingQuestions > 0 && (
+                  <span className="text-red-600"> · жариялау үшін тағы {missingQuestions} сұрақ керек</span>
+                )}
+              </>
+            )}
+          </div>
+          <div className="flex w-full sm:w-auto gap-2">
+            {isPublished ? (
+              <>
+                <Button
+                  variant="secondary"
+                  isLoading={publishing}
+                  onClick={() => void handlePublishToggle(false)}
+                  className="flex-1 sm:flex-none"
+                >
+                  Жариялаудан алу
+                </Button>
+                <Button
+                  variant={assignedCount > 0 ? 'secondary' : 'primary'}
+                  disabled={!classes || !testBank}
+                  onClick={() => setAssignOpen('manual')}
+                  className="flex-1 sm:flex-none"
+                >
+                  Сыныптарға тағайындау
+                </Button>
+              </>
+            ) : (
+              <Button
+                isLoading={publishing}
+                disabled={missingQuestions > 0}
+                onClick={() => void handlePublishToggle(true)}
+                className="w-full sm:w-auto"
+              >
+                Жариялау
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {assignOpen && testBank && classes && (
+        <AssignTestModal
+          key={test.id}
+          test={test}
+          bank={testBank}
+          classes={classes}
+          justPublished={assignOpen === 'afterPublish'}
+          onClose={() => setAssignOpen(null)}
+          onAssigned={() => {
+            setAssignOpen(null)
+            refetchClasses()
+          }}
+        />
       )}
 
       {/* Amend Question Modal: answer key fix / void / restore */}

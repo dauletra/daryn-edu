@@ -4,6 +4,7 @@ import { getGrade, getResultTotal, getScoreVariant } from '@/utils/scoreUtils'
 import { generateTestTitle, isBankOpen, studentTestTitle } from '@/utils/testTitle'
 import { generateEmailFromName, generatePassword } from '@/utils/transliterate'
 import { classesForBank, getCurrentAcademicYear, promotedClassName } from '@/utils/academicYear'
+import { testAssignmentChoices } from '@/utils/testAssignment'
 import type { Class } from '@/types'
 import { parsePositiveInt } from '@/utils/validation'
 import { pseudonymizeStudents } from '../../functions/src/ai/generateReport'
@@ -80,6 +81,23 @@ describe('academic year', () => {
     ]
     expect(classesForBank(classes, 2026).map((c) => c.id)).toEqual(['9А', '9Ә', '10А', 'legacy'])
     expect(classesForBank(classes, 2025).map((c) => c.id)).toEqual(['legacy'])
+  })
+
+  test('a test is offered to its whole parallel, minus classes that already have it', () => {
+    const cls = (id: string, classLevel: Class['classLevel'], assignedTests: string[] = []): Class =>
+      ({ id, name: id, classLevel, studentIds: [], assignedTests, academicYear: 2026 })
+    const classes = [
+      cls('10Ә', 10, ['t1']),
+      cls('10А', 10),
+      cls('9А', 9),
+      { ...cls('10Б-old', 10), academicYear: 2025, archived: true },
+    ]
+    const choices = testAssignmentChoices(classes, { id: 't1', classLevel: 10 }, 2026)
+    expect(choices.classes.map((c) => c.id)).toEqual(['9А', '10А', '10Ә'])
+    expect([...choices.assigned]).toEqual(['10Ә'])
+    expect([...choices.preselected]).toEqual(['10А'])
+    // A test without a level preselects nothing
+    expect(testAssignmentChoices(classes, { id: 't2' }, 2026).preselected.size).toBe(0)
   })
 
   test('promoted class name', () => {
