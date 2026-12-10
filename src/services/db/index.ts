@@ -9,6 +9,8 @@
  *   questions  — getQuestions, addQuestions, updateQuestion, ...
  *   results    — getResultsByBankAndClass, resetStudentTestAccess, ...
  *   absences   — markStudentAbsence, getAbsencesByTest, removeAbsence
+ *   stats      — getDashboardCounts (агрегатные запросы)
+ *   byIds      — getDocsByIds (документы по списку id, по 30 за запрос)
  *   functions  — startTestFn, submitTestFn, cleanupOldResultsFn (callable wrappers)
  */
 export * from './users'
@@ -19,6 +21,8 @@ export * from './tests'
 export * from './questions'
 export * from './results'
 export * from './absences'
+export * from './stats'
+export * from './byIds'
 export * from './functions'
 
 // Re-exported helpers used directly by some pages.

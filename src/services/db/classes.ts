@@ -13,6 +13,7 @@ import {
 import { db } from '@/services/firebase'
 import type { Class, Test } from '@/types'
 import { getCurrentAcademicYear } from '@/utils/academicYear'
+import { getTestsByIds } from './tests'
 
 export async function getClasses(): Promise<Class[]> {
   const snap = await getDocs(collection(db, 'classes'))
@@ -110,16 +111,8 @@ export async function getAssignedTests(classId: string): Promise<Test[]> {
   const testIds: string[] = classData.assignedTests ?? []
   if (testIds.length === 0) return []
 
-  const results: Test[] = []
-  for (const testId of testIds) {
-    const testDoc = await getDoc(doc(db, 'tests', testId))
-    if (testDoc.exists()) {
-      const test = { id: testDoc.id, ...testDoc.data() } as Test
-      if (test.published) {
-        results.push(test)
-      }
-    }
-  }
+  // Одним заходом (по 30 id параллельно), а не N последовательных getDoc
+  const results = (await getTestsByIds(testIds)).filter((t) => t.published)
   if (classData.activeBankId) {
     return results.filter((t) => t.testBankId === classData.activeBankId)
   }

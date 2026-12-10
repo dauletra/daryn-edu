@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTests, createTestBank, updateTestBank, deleteTestBank } from '@/services/db'
+import { getBankTestCounts, createTestBank, updateTestBank, deleteTestBank } from '@/services/db'
 import { useBank } from '@/context/BankContext'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
@@ -21,7 +21,12 @@ const YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i)
 export function TestBanksPage() {
   // Shared with the bank picker in the header, so changes show up there immediately
   const { banks, loading: loadingBanks, refetchBanks } = useBank()
-  const { data: allTests, loading: loadingTests } = useFirestoreQuery(() => getTests())
+  // Только числа по банкам (агрегатные запросы), а не все тесты всех лет
+  const bankIdsKey = banks.map((b) => b.id).join(',')
+  const { data: testCounts, loading: loadingTests } = useFirestoreQuery(
+    () => getBankTestCounts(bankIdsKey ? bankIdsKey.split(',') : []),
+    [bankIdsKey]
+  )
   const { showSuccess, showError } = useToast()
 
   const [showCreate, setShowCreate] = useState(false)
@@ -36,15 +41,8 @@ export function TestBanksPage() {
   const [submitting, setSubmitting] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
 
-  const getTestsCountForBank = (bankId: string) => {
-    if (!allTests) return 0
-    return allTests.filter((t) => t.testBankId === bankId).length
-  }
-
-  const getPublishedCountForBank = (bankId: string) => {
-    if (!allTests) return 0
-    return allTests.filter((t) => t.testBankId === bankId && t.published).length
-  }
+  const getTestsCountForBank = (bankId: string) => testCounts?.get(bankId)?.total ?? 0
+  const getPublishedCountForBank = (bankId: string) => testCounts?.get(bankId)?.published ?? 0
 
   const resetForm = () => {
     setName('')
@@ -128,7 +126,7 @@ export function TestBanksPage() {
     }
   }
 
-  if (loadingBanks || loadingTests) return <LoadingSpinner />
+  if (loadingBanks || (loadingTests && !testCounts)) return <LoadingSpinner />
 
   return (
     <div>

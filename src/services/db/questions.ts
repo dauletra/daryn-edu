@@ -5,6 +5,7 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
+  getCountFromServer,
   query,
   orderBy,
   serverTimestamp,
@@ -82,6 +83,11 @@ export async function deleteQuestion(testId: string, questionId: string): Promis
 
 /** Questions students can get: voided ones are excluded. */
 export async function getQuestionsCount(testId: string): Promise<number> {
-  const snap = await getDocs(collection(db, 'tests', testId, 'questions'))
-  return snap.docs.filter((d) => d.data().voided !== true).length
+  // Счётчики вместо загрузки всего пула; voided вычитается (у обычных вопросов поля нет)
+  const questions = collection(db, 'tests', testId, 'questions')
+  const [all, voided] = await Promise.all([
+    getCountFromServer(questions),
+    getCountFromServer(query(questions, where('voided', '==', true))),
+  ])
+  return all.data().count - voided.data().count
 }

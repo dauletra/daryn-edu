@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import {
-  getClass, getTests, getUsers, getTestBanks,
+  getClass, getTestsByIds, getTestsByBank, getUsersByIds, getTestBanks,
   assignTestToClass, removeTestFromClass,
   removeStudentFromClass, createStudentsBulk, deleteClass, updateClass, renameClass,
   getStudentPasswords,
@@ -30,11 +30,30 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
     () => getClass(id!),
     [id]
   )
-  const { data: tests } = useFirestoreQuery(() => getTests())
   const { data: testBanks } = useFirestoreQuery(() => getTestBanks())
-  const { data: allStudents, refetch: refetchStudents } = useFirestoreQuery(() => getUsers('student'))
   const { showSuccess, showError } = useToast()
   const { selectedBankId, selectedBank: contextBank } = useBank()
+  // Только то, что нужно странице: назначенные классу тесты и тесты выбранного банка
+  // (для назначения), ученики этого класса — а не все тесты и вся школа.
+  const assignedKey = (cls?.assignedTests ?? []).join(',')
+  const { data: assignedTestsData } = useFirestoreQuery(
+    () => (assignedKey ? getTestsByIds(assignedKey.split(',')) : Promise.resolve([])),
+    [assignedKey]
+  )
+  const { data: selectedBankTests } = useFirestoreQuery(
+    () => (selectedBankId ? getTestsByBank(selectedBankId) : Promise.resolve([])),
+    [selectedBankId]
+  )
+  const tests = useMemo(() => {
+    if (!assignedTestsData && !selectedBankTests) return null
+    const byId = new Map([...(selectedBankTests ?? []), ...(assignedTestsData ?? [])].map((t) => [t.id, t]))
+    return [...byId.values()]
+  }, [assignedTestsData, selectedBankTests])
+  const studentIdsKey = (cls?.studentIds ?? []).join(',')
+  const { data: classStudentsData, refetch: refetchStudents } = useFirestoreQuery(
+    () => (studentIdsKey ? getUsersByIds(studentIdsKey.split(','), 'student') : Promise.resolve([])),
+    [studentIdsKey]
+  )
 
   const [assignModalOpen, setAssignModalOpen] = useState(false)
   const [addStudentsModalOpen, setAddStudentsModalOpen] = useState(false)
@@ -61,7 +80,7 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const [confirmRemove, setConfirmRemove] = useState<{ studentId: string; studentName: string } | null>(null)
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(false)
 
-  const classStudents = allStudents?.filter((s) => cls?.studentIds?.includes(s.uid)) ?? []
+  const classStudents = classStudentsData ?? []
 
   // Stored passwords: admins only (credentials/{uid}); moderators reset instead
   const isAdmin = user?.role === 'admin'
