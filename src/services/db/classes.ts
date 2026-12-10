@@ -50,6 +50,20 @@ export async function updateClass(id: string, data: Partial<Pick<Class, 'name' |
   await updateDoc(doc(db, 'classes', id), data)
 }
 
+/**
+ * Makes one bank active for many classes at once (start of a quarter): one write per
+ * class, in batches of up to 500 (Firestore limit).
+ */
+export async function setActiveBankForClasses(classIds: string[], bankId: string): Promise<void> {
+  for (let i = 0; i < classIds.length; i += 500) {
+    const batch = writeBatch(db)
+    for (const id of classIds.slice(i, i + 500)) {
+      batch.update(doc(db, 'classes', id), { activeBankId: bankId })
+    }
+    await batch.commit()
+  }
+}
+
 /** Renames a class; the level follows the leading number of the new name, as on creation. */
 export async function renameClass(id: string, name: string): Promise<void> {
   const classLevel = levelFromName(name)

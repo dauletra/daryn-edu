@@ -26,6 +26,17 @@ export function classesOfYear(classes: Class[], year: number | undefined): Class
 }
 
 /**
+ * Current (not archived) classes that can take a bank as their active one: those of the
+ * bank's academic year, sorted by level and name. Archived classes are history and stay
+ * as they were.
+ */
+export function classesForBank(classes: Class[], bankAcademicYear: number): Class[] {
+  return classesOfYear(classes.filter(isActiveClass), bankAcademicYear).sort(
+    (a, b) => (a.classLevel ?? 99) - (b.classLevel ?? 99) || a.name.localeCompare(b.name)
+  )
+}
+
+/**
  * Students enrolled in the given classes, by the class rosters (studentIds).
  * Archived classes keep their year-end roster, so this stays correct for past years,
  * unlike users.classId which always points to the current class.

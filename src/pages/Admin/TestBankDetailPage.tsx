@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestBank, getTestBanks, getTestsByBank, getUsers, setTestPublished, deleteTest, updateTestBank } from '@/services/db'
+import {
+  getTestBank, getTestBanks, getTestsByBank, getUsers, setTestPublished, deleteTest, updateTestBank,
+  getClasses, setActiveBankForClasses,
+} from '@/services/db'
 import { useBank } from '@/context/BankContext'
 import { useToast } from '@/context/ToastContext'
 import { formatTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import { toDate, formatDate, formatDateTime } from '@/utils/date'
+import { classesForBank } from '@/utils/academicYear'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
@@ -65,6 +69,12 @@ export function TestBankDetailPage() {
   )
   const { data: moderators, loading: loadingModerators } = useFirestoreQuery(() => getUsers('moderator'))
   const { data: banks, loading: loadingBanks } = useFirestoreQuery(() => getTestBanks())
+  // Классы — для «Оқушыларға белсенді ету»: страницу не блокируют, блок появится после загрузки
+  const { data: classes, refetch: refetchClasses } = useFirestoreQuery(() => getClasses())
+
+  // Making the bank active for students: class ids to switch
+  const [activateIds, setActivateIds] = useState<Set<string> | null>(null)
+  const [activating, setActivating] = useState(false)
 
   const [submitting, setSubmitting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; title: string } | null>(null)
@@ -88,6 +98,43 @@ export function TestBankDetailPage() {
   const getCreatorName = (uid: string) => {
     const mod = moderators?.find((m) => m.uid === uid)
     return mod?.name ?? '—'
+  }
+
+  // Students see only tests of their class's active bank (getAssignedTests), so every
+  // current class of the year has to be switched at the start of a quarter
+  const bankClasses = classes ? classesForBank(classes, bank.academicYear) : []
+  const activeCount = bankClasses.filter((c) => c.activeBankId === bank.id).length
+  const getBankTitle = (bankId?: string) => {
+    const b = bankId ? banks?.find((x) => x.id === bankId) : undefined
+    return b ? formatBankTitle(b) : null
+  }
+
+  const openActivate = () => {
+    setActivateIds(new Set(bankClasses.filter((c) => c.activeBankId !== bank.id).map((c) => c.id)))
+  }
+
+  const toggleActivate = (classId: string) => {
+    setActivateIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(classId)) next.delete(classId)
+      else next.add(classId)
+      return next
+    })
+  }
+
+  const handleActivate = async () => {
+    if (!activateIds || activateIds.size === 0) return
+    setActivating(true)
+    try {
+      await setActiveBankForClasses([...activateIds], bank.id)
+      showSuccess(`${activateIds.size} сыныпта белсенді банк ауыстырылды`)
+      setActivateIds(null)
+      refetchClasses()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setActivating(false)
+    }
   }
 
   const handlePublishToggle = async (test: Test) => {
@@ -206,6 +253,27 @@ export function TestBankDetailPage() {
           <div className="text-xs text-gray-500">Жобалар</div>
         </div>
       </div>
+
+      {/* Банк для оқушылар: у каждого класса свой activeBankId — переключаем сразу все */}
+      {bankClasses.length > 0 && (
+        <div className="bg-white rounded-xl shadow-sm p-4 mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 text-sm">
+            <p className="font-medium text-gray-900">
+              Оқушыларға белсенді: {activeCount} / {bankClasses.length} сынып
+            </p>
+            <p className="text-gray-500">
+              {activeCount === bankClasses.length
+                ? 'Барлық сыныптардың оқушылары осы банктің тесттерін көреді.'
+                : 'Оқушылар тек өз сыныбының белсенді банкіндегі тесттерді көреді.'}
+            </p>
+          </div>
+          {activeCount < bankClasses.length && (
+            <Button className="w-full sm:w-auto shrink-0" onClick={openActivate}>
+              Сыныптарға белсенді ету
+            </Button>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div className="flex w-full sm:w-auto rounded-lg bg-gray-100 p-0.5" role="group" aria-label="Топтау">
@@ -428,6 +496,58 @@ export function TestBankDetailPage() {
       ) : (
         <p className="text-gray-500 text-center py-8">Бұл банкте тесттер әлі жоқ</p>
       )}
+
+      <Modal
+        isOpen={!!activateIds}
+        onClose={() => !activating && setActivateIds(null)}
+        title="Банкті оқушыларға белсенді ету"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setActivateIds(null)} disabled={activating} className="flex-1 sm:flex-none">
+              Болдырмау
+            </Button>
+            <Button
+              onClick={() => void handleActivate()}
+              isLoading={activating}
+              disabled={!activateIds || activateIds.size === 0}
+              className="flex-1 sm:flex-none"
+            >
+              Белсенді ету ({activateIds?.size ?? 0})
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-gray-600">
+            Белгіленген сыныптардың оқушылары <strong>{formatBankTitle(bank)}</strong> банкінің тесттерін көреді.
+            Бұрынғы банктің тесттері оқушылардан жасырылады, нәтижелері сақталады.
+          </p>
+          <div className="border border-gray-200 rounded-lg divide-y divide-gray-100">
+            {bankClasses.map((cls) => {
+              const isActive = cls.activeBankId === bank.id
+              const current = getBankTitle(cls.activeBankId)
+              return (
+                <label
+                  key={cls.id}
+                  className={`flex items-center gap-3 px-4 py-2.5 pointer-coarse:py-3.5 ${isActive ? '' : 'cursor-pointer hover:bg-gray-50'}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isActive || !!activateIds?.has(cls.id)}
+                    disabled={isActive || activating}
+                    onChange={() => toggleActivate(cls.id)}
+                    className="size-4 pointer-coarse:size-5 shrink-0 cursor-pointer disabled:cursor-default"
+                  />
+                  <span className="font-medium text-gray-900 w-14 shrink-0">{cls.name}</span>
+                  <span className={`min-w-0 text-xs ${isActive ? 'text-green-700' : 'text-gray-500'}`}>
+                    {isActive ? 'Осы банк белсенді' : current ? `Қазір: ${current}` : 'Банк таңдалмаған'}
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+        </div>
+      </Modal>
 
       <CopyTestsModal
         tests={copyTests}

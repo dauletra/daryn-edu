@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest'
 import { getGrade, getResultTotal, getScoreVariant } from '@/utils/scoreUtils'
 import { generateTestTitle, isBankOpen, studentTestTitle } from '@/utils/testTitle'
 import { generateEmailFromName, generatePassword } from '@/utils/transliterate'
-import { getCurrentAcademicYear, promotedClassName } from '@/utils/academicYear'
+import { classesForBank, getCurrentAcademicYear, promotedClassName } from '@/utils/academicYear'
+import type { Class } from '@/types'
 import { parsePositiveInt } from '@/utils/validation'
 import { pseudonymizeStudents } from '../../functions/src/ai/generateReport'
 import { docId, str } from '../../functions/src/validation'
@@ -63,6 +64,22 @@ describe('academic year', () => {
   test('starts in August', () => {
     expect(getCurrentAcademicYear(new Date(2026, 6, 31))).toBe(2025)
     expect(getCurrentAcademicYear(new Date(2026, 7, 1))).toBe(2026)
+  })
+
+  test('a bank can be made active for current classes of its year only', () => {
+    const cls = (id: string, extra: Partial<Class> = {}): Class =>
+      ({ id, name: id, studentIds: [], assignedTests: [], ...extra })
+    const classes = [
+      cls('10А', { classLevel: 10, academicYear: 2026 }),
+      cls('9Ә', { classLevel: 9, academicYear: 2026 }),
+      cls('9А', { classLevel: 9, academicYear: 2026 }),
+      cls('old', { classLevel: 9, academicYear: 2025, archived: true }),
+      cls('same-year-archived', { classLevel: 9, academicYear: 2026, archived: true }),
+      cls('next', { classLevel: 8, academicYear: 2027 }),
+      cls('legacy'), // no academicYear: predates the first transition, matches any year
+    ]
+    expect(classesForBank(classes, 2026).map((c) => c.id)).toEqual(['9А', '9Ә', '10А', 'legacy'])
+    expect(classesForBank(classes, 2025).map((c) => c.id)).toEqual(['legacy'])
   })
 
   test('promoted class name', () => {
