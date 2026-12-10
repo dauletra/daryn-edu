@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { formatTestTitle, isBankOpen } from '@/utils/testTitle'
 import { useAuth } from '@/hooks/useAuth'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestsByBank, setTestPublished, deleteTest, getClasses, getUsers } from '@/services/db'
+import { getTestsByBank, setTestPublished, deleteTest, getClasses, getUsers, getCompletedCountsByTest } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
@@ -40,6 +40,21 @@ export function TestsPage() {
   const bankOpen = isBankOpen(selectedBank)
 
   const isTestAssigned =(testId: string) => classes?.some((cls) => cls.assignedTests?.includes(testId)) ?? false
+
+  // Сколько учеников уже сдали мои опубликованные тесты — счётчик на тест (≈1 read)
+  const myPublishedKey = myTests.filter((t) => t.published).map((t) => t.id).join(',')
+  const { data: completedByTest } = useFirestoreQuery(
+    () => (myPublishedKey ? getCompletedCountsByTest(myPublishedKey.split(',')) : Promise.resolve(new Map<string, number>())),
+    [myPublishedKey]
+  )
+  /** Current classes that have the test, and how many students should take it. */
+  const reach = (testId: string) => {
+    const assigned = (classes ?? []).filter((c) => !c.archived && c.assignedTests?.includes(testId))
+    return { classes: assigned.length, students: assigned.reduce((n, c) => n + (c.studentIds?.length ?? 0), 0) }
+  }
+  const myDrafts = myTests.filter((t) => !t.published).length
+  const myUnassigned = myTests.filter((t) => t.published && !isTestAssigned(t.id)).length
+  const myReady = myTests.length - myDrafts - myUnassigned
 
   const handlePublish = async (testId: string, publish: boolean) => {
     const test = tests?.find((t) => t.id === testId)
@@ -129,6 +144,20 @@ export function TestsPage() {
                 <h2 className="text-base font-semibold text-gray-700 mb-3">
                   Менің тесттерім <span className="text-gray-400 font-normal">({myTests.length})</span>
                 </h2>
+                {/* Что с моими тестами в этом тоқсане: сразу видно, что ещё не дошло до учеников */}
+                {myTests.length > 0 && classes && (
+                  <div className="flex flex-wrap gap-2 mb-3 text-sm">
+                    <span className={`rounded-lg px-3 py-1.5 ${myDrafts ? 'bg-amber-50 text-amber-800' : 'bg-gray-50 text-gray-500'}`}>
+                      Жоба: <strong>{myDrafts}</strong>
+                    </span>
+                    <span className={`rounded-lg px-3 py-1.5 ${myUnassigned ? 'bg-red-50 text-red-700' : 'bg-gray-50 text-gray-500'}`}>
+                      Сыныпқа тағайындалмаған: <strong>{myUnassigned}</strong>
+                    </span>
+                    <span className="rounded-lg px-3 py-1.5 bg-green-50 text-green-800">
+                      Оқушыларға қолжетімді: <strong>{myReady}</strong>
+                    </span>
+                  </div>
+                )}
                 {myTests.length === 0 ? (
                   <p className="text-gray-400 text-sm">Бұл банкте тесттеріңіз жоқ</p>
                 ) : (
@@ -141,6 +170,14 @@ export function TestsPage() {
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 text-xs text-gray-400">
                               <span>Оқушыға арналған сұрақтар: {test.questionCount}</span>
                               <span>Уақыт: {test.timeLimit} мин</span>
+                              {test.published && classes && reach(test.id).classes > 0 && (
+                                <span className="text-gray-600">
+                                  {reach(test.id).classes} сынып · тапсырды:{' '}
+                                  <strong className="font-medium">
+                                    {completedByTest?.get(test.id) ?? '…'} / {reach(test.id).students}
+                                  </strong>
+                                </span>
+                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 mt-2">
                               <Badge variant={test.published ? 'success' : 'warning'}>

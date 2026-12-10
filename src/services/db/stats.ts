@@ -51,3 +51,38 @@ export async function getBankTestCounts(bankIds: readonly string[]): Promise<Map
   )
   return new Map(rows)
 }
+
+/**
+ * Завершённые попытки по классам в банке — для главной админа (кто сколько сдал).
+ * Счётчик на класс (≈1 read), а не загрузка всех результатов тоқсана.
+ */
+export async function getCompletedCountsByClass(
+  bankId: string,
+  classIds: readonly string[],
+): Promise<Map<string, number>> {
+  const results = collection(db, 'results')
+  const rows = await Promise.all(
+    classIds.map(async (classId) => [
+      classId,
+      await count(query(
+        results,
+        where('status', '==', 'completed'),
+        where('testBankId', '==', bankId),
+        where('classId', '==', classId),
+      )),
+    ] as const),
+  )
+  return new Map(rows)
+}
+
+/** Завершённые попытки по тестам — для списка тестов модератора. Счётчик на тест (≈1 read). */
+export async function getCompletedCountsByTest(testIds: readonly string[]): Promise<Map<string, number>> {
+  const results = collection(db, 'results')
+  const rows = await Promise.all(
+    testIds.map(async (testId) => [
+      testId,
+      await count(query(results, where('testId', '==', testId), where('status', '==', 'completed'))),
+    ] as const),
+  )
+  return new Map(rows)
+}
