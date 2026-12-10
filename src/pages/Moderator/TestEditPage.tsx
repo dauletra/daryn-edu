@@ -162,7 +162,8 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
     data: { text: string; options: string[]; correctIndex: number }
   ) => {
     if (!testId) return
-    await updateQuestion(testId, questionId, data)
+    // Test in use: rules accept only the wording (options/key are frozen)
+    await updateQuestion(testId, questionId, test?.inUse ? { text: data.text } : data)
     showSuccess('Сұрақ жаңартылды')
     setEditingQuestionId(null)
     refetchQuestions()
@@ -231,8 +232,13 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   const testBank = banks.find((b) => b.id === test.testBankId)
   const isLocked = user?.role === 'moderator' && !!testBank && !isBankOpen(testBank)
   const canEditQuestions = !isPublished && !isLocked
+  // Students have started the test: options and the key are frozen (firestore.rules),
+  // single questions can't be deleted — fixes go through amendQuestion (regrades results)
+  const inUse = test.inUse === true
+  const canDeleteQuestions = canEditQuestions && !inUse
   // Answer-key fix and voiding regrade results, so they stay available on a published test
   const canAmend = !isLocked
+  const canFixKey = canAmend && (isPublished || inUse)
 
   return (
     <div>
@@ -263,6 +269,14 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
             Сұрақта қате табылса, жарияланымнан алмай-ақ дұрыс жауапты түзетуге немесе сұрақты есептен шығаруға болады:
             нәтижелер автоматты түрде қайта есептеледі.
           </div>
+        </div>
+      )}
+
+      {!isPublished && inUse && !isLocked && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 mb-4 text-sm text-amber-800">
+          Бұл тестті оқушылар тапсырған. Сұрақ мәтінін түзетуге болады, ал жауап нұсқалары мен дұрыс жауап
+          өзгермейді: дұрыс жауапты «Дұрыс жауапты түзету» арқылы өзгертіңіз, қате сұрақты есептен шығарыңыз —
+          нәтижелер қайта есептеледі. Жаңа сұрақтар қосуға болады.
         </div>
       )}
 
@@ -332,6 +346,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                   initialData={{ text: q.text, options: q.options, correctIndex: q.correctIndex }}
                   onSubmit={(data) => handleUpdateQuestion(q.id, data)}
                   onCancel={() => setEditingQuestionId(null)}
+                  textOnly={inUse}
                 />
               ) : (
                 <div className="flex items-start justify-between gap-2">
@@ -367,7 +382,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                         title={`#${idx + 1}`}
                         items={[
                           canEditQuestions && { label: 'Өңдеу', onClick: () => setEditingQuestionId(q.id) },
-                          canAmend && isPublished && !q.voided && {
+                          canFixKey && !q.voided && {
                             label: 'Дұрыс жауапты түзету',
                             onClick: () => openAmend(q, 'setCorrect'),
                           },
@@ -375,7 +390,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                             label: q.voided ? 'Есепке қайтару' : 'Есептен шығару',
                             onClick: () => openAmend(q, q.voided ? 'restore' : 'void'),
                           },
-                          canEditQuestions && { label: 'Жою', variant: 'danger', onClick: () => setDeleteConfirmId(q.id) },
+                          canDeleteQuestions && { label: 'Жою', variant: 'danger', onClick: () => setDeleteConfirmId(q.id) },
                         ]}
                       />
                     </div>
@@ -390,16 +405,18 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                           >
                             Өңдеу
                           </button>
-                          <button
-                            onClick={() => setDeleteConfirmId(q.id)}
-                            className="text-sm text-red-600 hover:text-red-800 cursor-pointer"
-                          >
-                            Жою
-                          </button>
+                          {canDeleteQuestions && (
+                            <button
+                              onClick={() => setDeleteConfirmId(q.id)}
+                              className="text-sm text-red-600 hover:text-red-800 cursor-pointer"
+                            >
+                              Жою
+                            </button>
+                          )}
                         </div>
                       )}
-                      {/* On a draft the key is fixed via Өңдеу; void/restore work in both states */}
-                      {canAmend && isPublished && !q.voided && (
+                      {/* On a draft nobody has taken the key is fixed via Өңдеу; void/restore work in every state */}
+                      {canFixKey && !q.voided && (
                         <button
                           onClick={() => openAmend(q, 'setCorrect')}
                           className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"

@@ -9,4 +9,7 @@ if (getApps().length === 0) {
 }
 
 export const db = getFirestore();
+// A missing optional field (e.g. a legacy test without subjectId) must not make
+// a write throw — startTest used to fail on such tests.
+db.settings({ ignoreUndefinedProperties: true });
 export const claudeApiKey = defineSecret("CLAUDE_API_KEY");

@@ -17,5 +17,6 @@ export { copyTests } from "./tests/copyTests";
 export { amendQuestion } from "./tests/amendQuestion";
 export { migrateResultsData } from "./maintenance/migrateResultsData";
 export { cleanupOldResults } from "./maintenance/cleanupOldResults";
+export { finalizeAbandoned } from "./maintenance/finalizeAbandoned";
 export { onUserDeleted } from "./auth/onUserDeleted";
 export { promoteAcademicYear } from "./classes/promoteAcademicYear";

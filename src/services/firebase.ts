@@ -23,9 +23,12 @@ export const db = getFirestore(app)
 export const functions = getFunctions(app)
 
 // Локальные эмуляторы: `npm run dev:emulator` (режим emulator, см. .env.emulator)
+// Порты по умолчанию — из firebase.json; VITE_EMULATOR_*_PORT — если они заняты другим эмулятором.
 if (import.meta.env.VITE_USE_EMULATORS === 'true') {
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
-  connectAuthEmulator(secondaryAuth, 'http://127.0.0.1:9099', { disableWarnings: true })
-  connectFirestoreEmulator(db, '127.0.0.1', 8080)
-  connectFunctionsEmulator(functions, '127.0.0.1', 5001)
+  const env = import.meta.env
+  const authUrl = `http://127.0.0.1:${env.VITE_EMULATOR_AUTH_PORT || 9099}`
+  connectAuthEmulator(auth, authUrl, { disableWarnings: true })
+  connectAuthEmulator(secondaryAuth, authUrl, { disableWarnings: true })
+  connectFirestoreEmulator(db, '127.0.0.1', Number(env.VITE_EMULATOR_FIRESTORE_PORT || 8080))
+  connectFunctionsEmulator(functions, '127.0.0.1', Number(env.VITE_EMULATOR_FUNCTIONS_PORT || 5001))
 }

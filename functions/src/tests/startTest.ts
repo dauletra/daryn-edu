@@ -1,16 +1,19 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { FieldValue } from "firebase-admin/firestore";
+import { Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
 import {
   fisherYates,
   shuffleOptions,
-  completeResult,
+  finalizeAttempt,
   getSavedAnswers,
   type ShuffledQuestion,
 } from "./grading";
-import { DEFAULT_TIME_LIMIT_MIN, getDeadlineMs, getLateWriteMs } from "./timing";
+import { computeDeadlineMs, getDeadlineMs } from "./timing";
 
 const CHUNK = 30;
+
+/** gRPC status of create() on an existing document. */
+const ALREADY_EXISTS = 6;
 
 /** Device the client reported at start (audit only — the phone ban itself is client-side). */
 const VALID_DEVICES = new Set(["desktop", "tablet", "phone"]);
@@ -57,32 +60,31 @@ export const startTest = onCall(
 
     const resultId = `${uid}_${testId}`;
     const resultRef = db.collection("results").doc(resultId);
-    const resultDoc = await resultRef.get();
 
-    // ── 5a. Already completed ─────────────────────────────────────────
-    if (resultDoc.exists && resultDoc.data()?.status === "completed") {
-      return { phase: "already_completed" as const };
-    }
-
-    // ── 5b. In progress — resume or expire ────────────────────────────
-    if (resultDoc.exists && resultDoc.data()?.status === "in_progress") {
+    // ── 5a/5b. Existing attempt: completed, resume or expire ──────────
+    const continueAttempt = async (resultDoc: DocumentSnapshot) => {
       const resultData = resultDoc.data()!;
+      if (resultData.status === "completed") {
+        return { phase: "already_completed" as const };
+      }
+
       const deadlineMs = getDeadlineMs(resultData, testData.timeLimit);
       const remaining = Math.ceil((deadlineMs - Date.now()) / 1000);
+      // Identifies this attempt for the client's local answers backup: a reset
+      // attempt gets a new startedAt, so stale local answers are not merged into it.
+      const startedAtMs: number = resultData.startedAt?.toMillis?.() ?? 0;
 
       const questionIds: string[] = resultData.questionIds || [];
       const optionsMap: Record<string, number[]> | undefined = resultData.optionsMap;
 
       // Time expired — grade server-side using auto-saved answers
       if (remaining <= 0) {
-        const { score, correctCount, total } = await completeResult(
-          resultRef,
-          resultData,
-          getSavedAnswers(resultData),
-          getLateWriteMs(resultDoc, deadlineMs)
-        );
-
-        return { phase: "finished" as const, score, correctCount, total };
+        const score = await finalizeAttempt(resultRef, testData.timeLimit, null);
+        if (!score) {
+          // Reset by the teacher meanwhile — the student can start again
+          throw new HttpsError("aborted", "Попытка была сброшена");
+        }
+        return { phase: "finished" as const, ...score };
       }
 
       // Still time left — return stored shuffledQuestions directly
@@ -124,6 +126,7 @@ export const startTest = onCall(
           questions: restored,
           answers: getSavedAnswers(resultData),
           remainingSeconds: remaining,
+          startedAtMs,
         };
       }
 
@@ -134,7 +137,13 @@ export const startTest = onCall(
         questions: shuffledQuestions,
         answers: getSavedAnswers(resultData),
         remainingSeconds: remaining,
+        startedAtMs,
       };
+    };
+
+    const resultDoc = await resultRef.get();
+    if (resultDoc.exists) {
+      return continueAttempt(resultDoc);
     }
 
     // ── 5c. No result — start new test ────────────────────────────────
@@ -180,34 +189,55 @@ export const startTest = onCall(
       }
     }
 
-    await resultRef.set({
-      testId,
-      studentId: uid,
-      classId: classId || "",
-      quarter,
-      year,
-      classLevel: testData.classLevel,
-      subjectId: testData.subjectId,
-      subject: testData.subject,
-      testBankId: testData.testBankId,
-      questionIds,
-      shuffledQuestions,
-      optionsMap,
-      startedAt: FieldValue.serverTimestamp(),
-      status: "in_progress",
-      answers: [],
-      wrongQuestionIds: [],
-      correctCount: 0,
-      score: 0,
-      // Old clients don't send it — omit the field rather than store garbage
-      ...(typeof device === "string" && VALID_DEVICES.has(device) ? { device } : {}),
-    });
+    const startedAtMs = Date.now();
+    const deadlineMs = computeDeadlineMs(startedAtMs, testData.timeLimit);
+
+    // create(), not set(): two parallel starts (two tabs/devices) must not
+    // overwrite each other's shuffle — the loser resumes the winner's attempt.
+    try {
+      await resultRef.create({
+        testId,
+        studentId: uid,
+        classId: classId || "",
+        quarter,
+        year,
+        classLevel: testData.classLevel,
+        subjectId: testData.subjectId,
+        subject: testData.subject,
+        testBankId: testData.testBankId,
+        questionIds,
+        shuffledQuestions,
+        optionsMap,
+        startedAt: Timestamp.fromMillis(startedAtMs),
+        // Fixed at start; firestore.rules reject answer writes after it (+ grace)
+        deadlineAt: Timestamp.fromMillis(deadlineMs),
+        status: "in_progress",
+        answers: [],
+        wrongQuestionIds: [],
+        correctCount: 0,
+        score: 0,
+        // Old clients don't send it — omit the field rather than store garbage
+        ...(typeof device === "string" && VALID_DEVICES.has(device) ? { device } : {}),
+      });
+    } catch (err) {
+      if ((err as { code?: unknown }).code === ALREADY_EXISTS) {
+        return continueAttempt(await resultRef.get());
+      }
+      throw err;
+    }
+
+    // From now on the answer key of this test is in use: firestore.rules freeze
+    // options/correctIndex and forbid deleting single questions (see amendQuestion).
+    if (testData.inUse !== true) {
+      await testDoc.ref.update({ inUse: true });
+    }
 
     return {
       phase: "testing" as const,
       resultId,
       questions: shuffledQuestions,
-      remainingSeconds: (testData.timeLimit || DEFAULT_TIME_LIMIT_MIN) * 60,
+      remainingSeconds: Math.ceil((deadlineMs - startedAtMs) / 1000),
+      startedAtMs,
     };
   }
 );

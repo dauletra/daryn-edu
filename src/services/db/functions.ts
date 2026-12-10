@@ -12,6 +12,11 @@ export type StartTestResponse =
       /** Present when resuming an in-progress attempt. */
       answers?: { questionId: string; selectedIndex: number }[]
       remainingSeconds: number
+      /**
+       * Start of this attempt (ms): identifies it for the local answers backup.
+       * Absent from functions deployed before it was added.
+       */
+      startedAtMs?: number
     }
   | { phase: 'finished'; score: number; correctCount: number; total: number }
   | { phase: 'already_completed' }

@@ -9,9 +9,11 @@ interface QuestionFormProps {
   }
   onSubmit: (data: { text: string; options: string[]; correctIndex: number }) => Promise<void>
   onCancel: () => void
+  /** Students have taken the test: options and the answer key are read-only. */
+  textOnly?: boolean
 }
 
-export function QuestionForm({ initialData, onSubmit, onCancel }: QuestionFormProps) {
+export function QuestionForm({ initialData, onSubmit, onCancel, textOnly = false }: QuestionFormProps) {
   const [text, setText] = useState(initialData?.text ?? '')
   const [options, setOptions] = useState<string[]>(
     initialData?.options ?? ['', '', '', '', '']
@@ -71,6 +73,7 @@ export function QuestionForm({ initialData, onSubmit, onCancel }: QuestionFormPr
                 name={radioName}
                 checked={correctIndex === i}
                 onChange={() => setCorrectIndex(i)}
+                disabled={textOnly}
                 aria-label={`Дұрыс жауап: ${String.fromCharCode(65 + i)}`}
                 className="cursor-pointer pointer-coarse:size-5"
               />
@@ -78,12 +81,20 @@ export function QuestionForm({ initialData, onSubmit, onCancel }: QuestionFormPr
             <input
               value={option}
               onChange={(e) => updateOption(i, e.target.value)}
-              className="min-w-0 flex-1 px-3 py-1.5 pointer-coarse:py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white"
+              readOnly={textOnly}
+              className="min-w-0 flex-1 px-3 py-1.5 pointer-coarse:py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white read-only:bg-gray-100 read-only:text-gray-600"
               placeholder={`Нұсқа ${String.fromCharCode(65 + i)}`}
             />
           </div>
         ))}
-        <p className="text-xs text-gray-400 mt-1">Радиотүймені пайдаланып дұрыс жауапты таңдаңыз</p>
+        {textOnly ? (
+          <p className="text-xs text-amber-700 mt-1">
+            Тестті оқушылар тапсырған: жауап нұсқалары мен дұрыс жауапты өзгертуге болмайды, тек сұрақ мәтінін.
+            Дұрыс жауапты «Дұрыс жауапты түзету» арқылы өзгертіңіз — нәтижелер қайта есептеледі.
+          </p>
+        ) : (
+          <p className="text-xs text-gray-400 mt-1">Радиотүймені пайдаланып дұрыс жауапты таңдаңыз</p>
+        )}
       </div>
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex justify-end gap-2">

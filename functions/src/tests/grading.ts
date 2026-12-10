@@ -6,6 +6,7 @@ import {
   type DocumentReference,
 } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
+import { GRACE_PERIOD_MS, getDeadlineMs, getLateWriteMs } from "./timing";
 
 /** Question shape returned to students — no correctIndex. */
 export interface ShuffledQuestion {
@@ -102,7 +103,9 @@ export function scoreAnswers(
     const answer = answers.find((a) => a.questionId === qId);
     const selectedIndex = answer?.selectedIndex ?? -1;
     const key = keys.get(qId);
-    if (key?.voided) {
+    // No key = the question was deleted after the attempt started: not the student's
+    // fault, so it is excluded from the total like a voided one.
+    if (!key || key.voided) {
       return { questionId: qId, selectedIndex, correct: false, voided: true };
     }
     const qMap = optionsMap?.[qId];
@@ -115,7 +118,7 @@ export function scoreAnswers(
     return {
       questionId: qId,
       selectedIndex,
-      correct: key !== undefined && originalSelectedIndex === key.correctIndex,
+      correct: originalSelectedIndex === key.correctIndex,
     };
   });
 
@@ -141,7 +144,7 @@ export async function gradeAnswers(
   return scoreAnswers(questionIds, answers, optionsMap, keys);
 }
 
-interface AnswerInput {
+export interface AnswerInput {
   questionId: string;
   selectedIndex: number;
 }
@@ -156,39 +159,72 @@ export function getSavedAnswers(resultData: DocumentData): AnswerInput[] {
   }));
 }
 
+export interface AttemptScore {
+  score: number;
+  correctCount: number;
+  total: number;
+}
+
+/** Score of an already completed result. */
+export function getStoredScore(resultData: DocumentData): AttemptScore {
+  return {
+    score: resultData.score ?? 0,
+    correctCount: resultData.correctCount ?? 0,
+    // Old results have no `total`: every question was graded then.
+    total: resultData.total ?? (resultData.questionIds?.length ?? 0),
+  };
+}
+
 /**
- * Grades answers and marks the result completed.
- * lateWriteMs (see getLateWriteMs) appends a 'late_answers' audit event so the
- * teacher sees that answers were changed after the time limit.
+ * Grades an in-progress attempt and marks it completed — in a transaction, so
+ * concurrent finishers (double submit, submit vs. expiry on resume, the nightly
+ * finalizer) grade it once and the others get the stored score.
+ *
+ * clientAnswers (sent with submit) count only within deadline + grace. Otherwise,
+ * or when null, the auto-saved answers are graded, and a write to the result after
+ * the deadline appends a 'late_answers' audit event for the teacher.
+ *
+ * Returns null when the result doesn't exist (the teacher reset the attempt).
  */
-export async function completeResult(
+export async function finalizeAttempt(
   resultRef: DocumentReference,
-  resultData: DocumentData,
-  answers: AnswerInput[],
-  lateWriteMs: number | null
-): Promise<{ score: number; correctCount: number; total: number }> {
-  const { correctCount, score, total, wrongQuestionIds, gradedAnswers } = await gradeAnswers(
-    resultData.testId,
-    resultData.questionIds || [],
-    answers,
-    resultData.optionsMap
-  );
+  testTimeLimit: unknown,
+  clientAnswers: AnswerInput[] | null
+): Promise<AttemptScore | null> {
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(resultRef);
+    if (!snap.exists) return null;
+    const data = snap.data()!;
+    if (data.status === "completed") return getStoredScore(data);
 
-  await resultRef.update({
-    answers: gradedAnswers,
-    status: "completed",
-    submittedAt: FieldValue.serverTimestamp(),
-    correctCount,
-    score,
-    total,
-    wrongQuestionIds,
-    ...(lateWriteMs !== null && {
-      events: FieldValue.arrayUnion({
-        type: "late_answers",
-        at: Timestamp.fromMillis(lateWriteMs),
+    const deadlineMs = getDeadlineMs(data, testTimeLimit);
+    const useClient = clientAnswers !== null && Date.now() <= deadlineMs + GRACE_PERIOD_MS;
+    const answers = useClient ? clientAnswers : getSavedAnswers(data);
+    const lateWriteMs = useClient ? null : getLateWriteMs(snap, deadlineMs);
+
+    const { correctCount, score, total, wrongQuestionIds, gradedAnswers } = await gradeAnswers(
+      data.testId,
+      data.questionIds || [],
+      answers,
+      data.optionsMap
+    );
+
+    tx.update(resultRef, {
+      answers: gradedAnswers,
+      status: "completed",
+      submittedAt: FieldValue.serverTimestamp(),
+      correctCount,
+      score,
+      total,
+      wrongQuestionIds,
+      ...(lateWriteMs !== null && {
+        events: FieldValue.arrayUnion({
+          type: "late_answers",
+          at: Timestamp.fromMillis(lateWriteMs),
+        }),
       }),
-    }),
-  });
+    });
 
-  return { score, correctCount, total };
+    return { score, correctCount, total };
+  });
 }

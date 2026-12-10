@@ -15,6 +15,7 @@ import {
   getDocs,
   query,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -63,6 +64,26 @@ beforeEach(async () => {
       studentId: 'st2', testId: 't1', testBankId: 'b1', status: 'completed',
       answers: [], events: [], score: 80,
     })
+
+    // Attempts with a deadline fixed at start (startTest writes deadlineAt)
+    const now = Date.now()
+    await setDoc(doc(db, 'results/st1_tLive'), {
+      studentId: 'st1', testId: 'tLive', status: 'in_progress', answers: [],
+      deadlineAt: Timestamp.fromMillis(now + 10 * 60_000),
+    })
+    await setDoc(doc(db, 'results/st1_tGrace'), {
+      studentId: 'st1', testId: 'tGrace', status: 'in_progress', answers: [],
+      deadlineAt: Timestamp.fromMillis(now - 10_000), // 10s past: inside the 30s grace
+    })
+    await setDoc(doc(db, 'results/st1_tLate'), {
+      studentId: 'st1', testId: 'tLate', status: 'in_progress', answers: [],
+      deadlineAt: Timestamp.fromMillis(now - 60_000), // past deadline + grace
+    })
+
+    // A test students have already started (startTest set inUse)
+    await setDoc(doc(db, 'tests/tUsed'), { createdBy: 'mod1', testBankId: 'b1', published: false, inUse: true })
+    await setDoc(doc(db, 'tests/tUsed/questions/q1'), { text: '3+3', options: ['5', '6'], correctIndex: 1 })
+    await setDoc(doc(db, 'tests/tUsed/questions/q2'), { text: '1+2', options: ['3', '4'], correctIndex: 0 })
   })
 })
 
@@ -160,6 +181,25 @@ describe('results', () => {
     await assertFails(updateDoc(doc(as('st2'), 'results/st1_t1'), { answers: [] }))
   })
 
+  test('student auto-saves before the deadline and within the grace period', async () => {
+    const db = as('st1')
+    const answers = [{ questionId: 'q1', selectedIndex: 0 }]
+    await assertSucceeds(updateDoc(doc(db, 'results/st1_tLive'), { answers }))
+    await assertSucceeds(updateDoc(doc(db, 'results/st1_tGrace'), { answers }))
+  })
+
+  test('student cannot write answers after deadline + grace', async () => {
+    await assertFails(updateDoc(doc(as('st1'), 'results/st1_tLate'), {
+      answers: [{ questionId: 'q1', selectedIndex: 0 }],
+    }))
+  })
+
+  test('student cannot move the deadline', async () => {
+    await assertFails(updateDoc(doc(as('st1'), 'results/st1_tLate'), {
+      deadlineAt: Timestamp.fromMillis(Date.now() + 3_600_000),
+    }))
+  })
+
   test('student reads own result, moderator reads any', async () => {
     await assertSucceeds(getDoc(doc(as('st1'), 'results/st1_t1')))
     await assertFails(getDoc(doc(as('st1'), 'results/st2_t1')))
@@ -192,6 +232,44 @@ describe('tests and questions', () => {
   test('moderator updates own test only', async () => {
     await assertSucceeds(updateDoc(doc(as('mod1'), 'tests/t1'), { published: false }))
     await assertFails(updateDoc(doc(as('mod2'), 'tests/t1'), { published: false }))
+  })
+
+  test('test in use: author fixes the wording, not options or the answer key', async () => {
+    const db = as('mod1')
+    await assertSucceeds(updateDoc(doc(db, 'tests/tUsed/questions/q1'), { text: '3 + 3 = ?' }))
+    await assertFails(updateDoc(doc(db, 'tests/tUsed/questions/q1'), { correctIndex: 0 }))
+    await assertFails(updateDoc(doc(db, 'tests/tUsed/questions/q1'), { options: ['6', '5'] }))
+    await assertFails(updateDoc(doc(as('admin'), 'tests/tUsed/questions/q1'), { correctIndex: 0 }))
+  })
+
+  test('test in use: a single question cannot be deleted, new ones can be added', async () => {
+    await assertFails(deleteDoc(doc(as('mod1'), 'tests/tUsed/questions/q1')))
+    await assertFails(deleteDoc(doc(as('admin'), 'tests/tUsed/questions/q1')))
+    await assertSucceeds(addDoc(collection(as('mod1'), 'tests/tUsed/questions'), { text: 'q', options: ['a'], correctIndex: 0 }))
+  })
+
+  test('test in use: deleting the whole test with its questions still works (deleteTest)', async () => {
+    const db = as('mod1')
+    const batch = writeBatch(db)
+    batch.delete(doc(db, 'tests/tUsed/questions/q1'))
+    batch.delete(doc(db, 'tests/tUsed/questions/q2'))
+    batch.delete(doc(db, 'tests/tUsed'))
+    await assertSucceeds(batch.commit())
+  })
+
+  test('test not in use: questions are fully editable', async () => {
+    const db = as('mod1')
+    await assertSucceeds(updateDoc(doc(db, 'tests/t1/questions/q1'), { correctIndex: 0, options: ['2', '1'] }))
+    await assertSucceeds(deleteDoc(doc(db, 'tests/t1/questions/q1')))
+  })
+
+  test('clients cannot set or clear inUse', async () => {
+    await assertFails(updateDoc(doc(as('mod1'), 'tests/tUsed'), { inUse: false }))
+    await assertFails(updateDoc(doc(as('admin'), 'tests/tUsed'), { inUse: false }))
+    await assertFails(updateDoc(doc(as('mod1'), 'tests/t1'), { inUse: true }))
+    await assertFails(setDoc(doc(as('mod1'), 'tests/tNew'), { createdBy: 'mod1', inUse: true }))
+    await assertSucceeds(setDoc(doc(as('mod1'), 'tests/tNew'), { createdBy: 'mod1', published: false }))
+    await assertSucceeds(updateDoc(doc(as('mod1'), 'tests/tUsed'), { published: true }))
   })
 
   test('student cannot read questions, open test is readable without auth', async () => {

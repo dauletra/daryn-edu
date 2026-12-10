@@ -63,25 +63,49 @@ service cloud.firestore {
     // Tests collection
     match /tests/{testId} {
       allow read: if isAuth() || resource.data.shareToken != null;
-      allow create: if isModerator() || isAdmin();
-      allow update: if isAdmin() || (isModerator() && resource.data.createdBy == request.auth.uid);
+      // inUse is set by startTest (Admin SDK) only — clients can't set or clear it
+      allow create: if (isModerator() || isAdmin())
+        && !('inUse' in request.resource.data);
+      allow update: if (isAdmin() || (isModerator() && resource.data.createdBy == request.auth.uid))
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inUse']);
       allow delete: if isAdmin() || (isModerator() && resource.data.createdBy == request.auth.uid);
 
       // Questions subcollection — students cannot read (correctIndex is hidden)
       // Students receive questions via startTest Cloud Function (without correctIndex)
       // Exception: readable without auth when the test has shareToken set (open access)
       match /questions/{questionId} {
+        function parentTest() {
+          return get(/databases/$(database)/documents/tests/$(testId)).data;
+        }
+        function canEditTest() {
+          return isAdmin() || (isModerator() && parentTest().createdBy == request.auth.uid);
+        }
+        // Students have started this test: graded attempts and running ones depend
+        // on the options order and correctIndex. Those change only via amendQuestion
+        // (Cloud Function, regrades results); here only the wording can be fixed.
+        function testInUse() {
+          return parentTest().get('inUse', false) == true;
+        }
+
         allow read: if isModerator() || isAdmin()
-          || get(/databases/$(database)/documents/tests/$(testId)).data.shareToken != null;
-        allow create, update, delete: if isAdmin() || (isModerator()
-          && get(/databases/$(database)/documents/tests/$(testId)).data.createdBy == request.auth.uid);
+          || parentTest().shareToken != null;
+        allow create: if canEditTest();
+        allow update: if canEditTest()
+          && (!testInUse()
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text']));
+        // Deleting a single question of a test in use is refused (void it instead);
+        // deleting the whole test in one batch (deleteTest) still works.
+        allow delete: if canEditTest()
+          && (!testInUse() || !existsAfter(/databases/$(database)/documents/tests/$(testId)));
       }
     }
 
     // Results collection
     // Create/complete handled by Cloud Functions (admin SDK)
     // Students can only update the 'answers' field for auto-save
-    // (no score/status tampering, no wiping the anti-cheating 'events' log)
+    // (no score/status tampering, no wiping the anti-cheating 'events' log),
+    // and only until deadlineAt + 30s grace (= GRACE_PERIOD_MS in functions/src/tests/timing.ts).
+    // Results started before deadlineAt existed have no such field: no time check.
     match /results/{resultId} {
       allow read: if isAuth() && (
         resource == null
@@ -93,6 +117,8 @@ service cloud.firestore {
       allow update: if isStudent()
         && resource.data.studentId == request.auth.uid
         && resource.data.status == 'in_progress'
+        && (resource.data.get('deadlineAt', null) == null
+          || request.time < resource.data.deadlineAt + duration.value(30, 's'))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers']);
       allow delete: if isModerator() || isAdmin();
     }

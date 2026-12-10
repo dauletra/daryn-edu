@@ -108,6 +108,12 @@ export interface Test {
   allowActivitySeries?: boolean
   /** Source test ID when the test was copied from another bank. */
   copiedFrom?: string
+  /**
+   * Set by startTest when the first student starts the test (server-only field).
+   * From then on question options/answer key are frozen in firestore.rules:
+   * only the wording can be edited, the key is fixed via amendQuestion.
+   */
+  inUse?: boolean
   createdAt: Timestamp | Date
 }
 

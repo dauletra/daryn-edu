@@ -57,27 +57,77 @@ const FATAL_SUBMIT_CODES = new Set(['functions/not-found', 'functions/permission
 /** Throttled auto-save: at most one write per interval (plus flushes when the page is hidden). */
 const AUTOSAVE_INTERVAL_MS = 60_000
 
-// Local copy of answers: covers the debounce window of auto-save when the page
-// is refreshed or closed. Storage may be unavailable (private mode) — ignore errors.
-const answersBackupKey = (uid: string, testId: string) => `test-answers:${uid}:${testId}`
+// Local copy of answers: covers the throttle window of auto-save and offline periods
+// when the page is refreshed or closed. Storage may be unavailable (private mode) — ignore errors.
+//
+// Keyed by attempt (resultId + startedAt): after a teacher resets the attempt the new one
+// has other shuffled options, so a local index from the old attempt would pick a different
+// answer. Stored as questionId → selected index, so it doesn't depend on question order.
+const BACKUP_PREFIX = 'test-answers:'
+const answersBackupKey = (resultId: string, startedAtMs: number) =>
+  `${BACKUP_PREFIX}${resultId}:${startedAtMs}`
 
-function readAnswersBackup(key: string): unknown[] | null {
+function readAnswersBackup(key: string): Record<string, number> {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
-    return Array.isArray(parsed) ? parsed : null
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, number> = {}
+    for (const [qId, idx] of Object.entries(parsed)) {
+      if (typeof idx === 'number' && Number.isInteger(idx) && idx >= 0) out[qId] = idx
+    }
+    return out
   } catch {
-    return null
+    return {}
   }
 }
 
-function writeAnswersBackup(key: string, answers: (number | null)[]) {
+function writeAnswersBackup(key: string, questions: StudentQuestion[], answers: (number | null)[]) {
   if (!key) return
-  try { localStorage.setItem(key, JSON.stringify(answers)) } catch { /* ignore */ }
+  const map: Record<string, number> = {}
+  questions.forEach((q, i) => {
+    const a = answers[i]
+    if (a !== null && a !== undefined) map[q.id] = a
+  })
+  try { localStorage.setItem(key, JSON.stringify(map)) } catch { /* ignore */ }
 }
 
-function clearAnswersBackup(key: string) {
-  try { localStorage.removeItem(key) } catch { /* ignore */ }
+/**
+ * Removes local backups of this student's attempts at the test: every startedAt
+ * of `${uid}_${testId}`, plus the pre-attempt-key format `test-answers:${uid}:${testId}`.
+ */
+function clearAnswersBackups(uid: string, testId: string) {
+  try {
+    const attemptPrefix = `${BACKUP_PREFIX}${uid}_${testId}:`
+    const legacyKey = `${BACKUP_PREFIX}${uid}:${testId}`
+    const stale: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && (k === legacyKey || k.startsWith(attemptPrefix))) stale.push(k)
+    }
+    stale.forEach((k) => localStorage.removeItem(k))
+  } catch { /* ignore */ }
 }
+
+type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
+
+/** navigator.onLine with change events. "Online" may still be a dead Wi-Fi: saves report that. */
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+  return online
+}
+
+/** The student shouldn't see the variant number of the test. */
+const VARIANT_SUFFIX = / - (Нұсқа|Вариант) \d+$/
 
 export function TestTakingPage() {
   const { id: testId } = useParams<{ id: string }>()
@@ -88,7 +138,10 @@ export function TestTakingPage() {
   const { isFullscreen, isSupported: fullscreenSupported, enter: enterFullscreen } = useFullscreen()
   const { setIsTestingActive } = useTesting()
   const { showError } = useToast()
-  const backupKey = user && testId ? answersBackupKey(user.uid, testId) : ''
+  const online = useOnline()
+  /** Set when the attempt is known (startTest answered); '' — no local backup. */
+  const [backupKey, setBackupKey] = useState('')
+  const [saveState, setSaveState] = useState<SaveState>('idle')
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [test, setTest] = useState<Test | null>(null)
@@ -174,6 +227,7 @@ export function TestTakingPage() {
     // Already saved, or the same state is being saved right now (hidden + pagehide fire together)
     if (hash === lastSavedRef.current || hash === savingHashRef.current) return
     savingHashRef.current = hash
+    setSaveState('saving')
     const answerDocs = questions.map((q, i) => ({
       questionId: q.id,
       selectedIndex: current[i] ?? -1,
@@ -182,8 +236,11 @@ export function TestTakingPage() {
       await updateResult(resultId, { answers: answerDocs })
       // Marked saved only on success, so a failed save is retried on the next flush
       lastSavedRef.current = hash
+      if (!submittedRef.current) setSaveState('saved')
     } catch {
-      // Offline etc.: the local backup still has the answers
+      // Offline etc.: the local backup still has the answers; retried when back
+      // online, on the next pick, when the page is hidden, and by submit itself
+      if (!submittedRef.current) setSaveState('failed')
     } finally {
       if (savingHashRef.current === hash) savingHashRef.current = ''
     }
@@ -239,6 +296,11 @@ export function TestTakingPage() {
       window.removeEventListener('pagehide', flush)
     }
   }, [phase, saveNow])
+
+  // Back online: send what was picked offline right away
+  useEffect(() => {
+    if (phase === 'testing' && online) void saveNow()
+  }, [online, phase, saveNow])
 
   // Cleanup save timeout
   useEffect(() => {
@@ -352,6 +414,8 @@ export function TestTakingPage() {
 
   // --- Submit test via Cloud Function ---
 
+  const uid = user?.uid
+
   const handleSubmit = useCallback(async (fromTimer = false) => {
     if (submittedRef.current || !questions.length || !resultId) return
     submittedRef.current = true
@@ -371,14 +435,14 @@ export function TestTakingPage() {
 
     try {
       const result = await submitTestFn(resultId, answerPayload)
-      clearAnswersBackup(backupKey)
+      if (uid && testId) clearAnswersBackups(uid, testId)
       setScore({ correct: result.correctCount, total: result.total, percent: result.score })
       if (testStartTimeRef.current) setDurationMs(Date.now() - testStartTimeRef.current)
       setPhase('finished')
     } catch (err) {
       if (FATAL_SUBMIT_CODES.has(getErrorCode(err))) {
-        // The attempt no longer exists: the local copy would leak into a new attempt
-        clearAnswersBackup(backupKey)
+        // The attempt no longer exists: its local copy is of no use
+        if (uid && testId) clearAnswersBackups(uid, testId)
         setSubmitError('fatal')
       } else {
         submittedRef.current = false
@@ -387,7 +451,7 @@ export function TestTakingPage() {
     } finally {
       setSubmitting(false)
     }
-  }, [questions, resultId, flushEvents, backupKey])
+  }, [questions, resultId, flushEvents, uid, testId])
 
   const handleTimerExpire = useCallback(() => {
     handleSubmit(true)
@@ -396,8 +460,6 @@ export function TestTakingPage() {
   const { formatted, start: startTimer, isWarning, timeLeft } = useTimer(handleTimerExpire)
 
   // --- Init: load test via Cloud Function ---
-
-  const uid = user?.uid
 
   useEffect(() => {
     if (!testId || !uid) return
@@ -436,13 +498,13 @@ export function TestTakingPage() {
       const result = await startTestFn(testId, getDeviceType())
 
       if (result.phase === 'already_completed') {
-        clearAnswersBackup(backupKey)
+        if (uid) clearAnswersBackups(uid, testId)
         navigate('/student/tests', { replace: true })
         return
       }
 
       if (result.phase === 'finished') {
-        clearAnswersBackup(backupKey)
+        if (uid) clearAnswersBackups(uid, testId)
         setScore({
           correct: result.correctCount,
           total: result.total,
@@ -456,20 +518,30 @@ export function TestTakingPage() {
       setResultId(result.resultId)
       setQuestions(result.questions)
 
+      // Without startedAtMs (functions older than the client) the attempt can't be
+      // told apart from a reset one: no local backup rather than a wrong merge
+      const key = result.startedAtMs ? answersBackupKey(result.resultId, result.startedAtMs) : ''
+      if (uid) {
+        // Backups of earlier (reset) attempts of this test are useless now
+        try {
+          const keep = key ? localStorage.getItem(key) : null
+          clearAnswersBackups(uid, testId)
+          if (key && keep !== null) localStorage.setItem(key, keep)
+        } catch { /* storage unavailable */ }
+      }
+      setBackupKey(key)
+
       // Restore answers if resuming: server copy, then newer local picks on top
       const serverAnswers = result.answers ?? []
       const restored: (number | null)[] = result.questions.map((q) => {
         const existing = serverAnswers.find((a) => a.questionId === q.id)
         return existing && existing.selectedIndex >= 0 ? existing.selectedIndex : null
       })
-      const backup = readAnswersBackup(backupKey)
-      const merged: (number | null)[] =
-        backup && backup.length === restored.length
-          ? restored.map((a, i) => {
-              const local = backup[i]
-              return typeof local === 'number' ? local : a
-            })
-          : restored
+      const backup = key ? readAnswersBackup(key) : {}
+      const merged: (number | null)[] = result.questions.map((q, i) => {
+        const local = backup[q.id]
+        return local !== undefined && local < q.options.length ? local : restored[i]
+      })
       setAnswers(merged)
       answersRef.current = merged
       lastSavedRef.current = JSON.stringify(merged)
@@ -478,7 +550,10 @@ export function TestTakingPage() {
           questionId: q.id,
           selectedIndex: merged[i] ?? -1,
         }))
-        updateResult(result.resultId, { answers: answerDocs }).catch(() => {})
+        updateResult(result.resultId, { answers: answerDocs }).catch(() => {
+          // Not saved yet: the next flush must send it
+          lastSavedRef.current = ''
+        })
       }
 
       testStartTimeRef.current = Date.now()
@@ -495,7 +570,7 @@ export function TestTakingPage() {
     newAnswers[currentIndex] = optionIndex
     setAnswers(newAnswers)
     answersRef.current = newAnswers
-    writeAnswersBackup(backupKey, newAnswers)
+    writeAnswersBackup(backupKey, questions, newAnswers)
     scheduleSave()
   }
 
@@ -520,7 +595,7 @@ export function TestTakingPage() {
     return (
       <div className="max-w-md mx-auto mt-12">
         <div className="bg-white rounded-xl shadow-sm p-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">{test.title.replace(/ - Вариант \d+$/, '')}</h1>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{test.title.replace(VARIANT_SUFFIX, '')}</h1>
           <p className="text-gray-500 mb-4">{test.subject}</p>
           <div className="flex justify-center gap-6 text-sm text-gray-600 mb-6">
             <div>
@@ -646,6 +721,8 @@ export function TestTakingPage() {
             ))}
           </div>
 
+          <SaveStatus online={online} state={saveState} />
+
           <div
             role="timer"
             aria-label="Қалған уақыт"
@@ -660,6 +737,14 @@ export function TestTakingPage() {
             {formatted}
           </div>
         </div>
+
+        {!online && (
+          <div role="alert" className="bg-red-50 border-b border-red-200 px-4 py-2 text-sm text-red-700">
+            <strong>Интернет жоқ.</strong> Жауаптарыңыз осы құрылғыда сақталады және байланыс қалпына келгенде
+            жіберіледі. Уақыт біткенге дейін интернетке қосылыңыз: уақыт біткеннен кейін жіберілмеген жауаптар
+            есептелмейді.
+          </div>
+        )}
 
         <div className="w-full max-w-3xl mx-auto flex-1 px-3 sm:px-6 pt-4 sm:pt-6">
           {/* Question grid: на узких экранах раскрывается кнопкой в шапке */}
@@ -860,5 +945,39 @@ export function TestTakingPage() {
     )
   }
 
-  return null
+  // Not a reachable state normally (startTest refuses a test without questions),
+  // but a blank page would leave the student stuck in fullscreen
+  return (
+    <div className="max-w-md mx-auto mt-12">
+      <div className="bg-white rounded-xl shadow-sm p-6 text-center">
+        <p className="text-red-600 font-medium mb-2">Тестте сұрақтар жоқ</p>
+        <p className="text-sm text-gray-500 mb-4">Мұғаліміңізге хабарласыңыз.</p>
+        <Button onClick={() => navigate('/student/tests', { replace: true })}>Тесттерге оралу</Button>
+      </div>
+    </div>
+  )
+}
+
+/** Auto-save state in the test header. Quiet when all is well, loud when answers are at risk. */
+function SaveStatus({ online, state }: { online: boolean; state: SaveState }) {
+  if (!online) {
+    return (
+      <span className="shrink-0 rounded-md bg-red-100 px-2 py-1 text-xs font-medium text-red-700">
+        Желі жоқ
+      </span>
+    )
+  }
+  if (state === 'failed') {
+    return (
+      <span className="shrink-0 rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
+        Сақталмады
+      </span>
+    )
+  }
+  if (state === 'idle') return null
+  return (
+    <span role="status" className="hidden sm:inline shrink-0 text-xs text-gray-400">
+      {state === 'saving' ? 'Сақталуда…' : 'Сақталды'}
+    </span>
+  )
 }

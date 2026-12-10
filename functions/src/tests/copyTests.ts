@@ -123,8 +123,9 @@ export const copyTests = onCall(
           await batch.commit();
         }
 
+        // inUse belongs to the source: nobody has taken the copy yet
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const { shareToken, createdAt, ...rest } = source;
+        const { shareToken, createdAt, inUse, ...rest } = source;
         await newRef.set({
           ...rest,
           testBankId: targetBankId,
