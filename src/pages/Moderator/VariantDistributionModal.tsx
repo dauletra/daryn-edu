@@ -151,8 +151,8 @@ export function VariantDistributionModal({ group, bank, classes, onClose, onSave
           })
           return started.length > 0 && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-              {started.map((c) => c.name).join(', ')}: қазіргі нұсқаны оқушылар бастаған. Нәтижелері сақталады,
-              бірақ оларға жаңа нұсқа да ашылады. Нұсқаларды тестілеу басталғанға дейін бөлген дұрыс.
+              {started.map((c) => c.name).join(', ')}: қазіргі нұсқаны оқушылар бастаған. Олардың нәтижесі сақталады
+              және жаңа нұсқа оларға ашылмайды — оны тек әлі тапсырмағандар тапсырады.
             </p>
           )
         })()}

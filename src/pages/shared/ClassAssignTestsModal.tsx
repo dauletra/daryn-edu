@@ -160,7 +160,7 @@ export function ClassAssignTestsModal({ cls, banks, initialBankId, onClose, onSa
                   {replacing && (
                     <p className="mt-1 text-xs text-amber-700">
                       {replacing.variantNumber || 1}-нұсқа сыныптан алынады
-                      {replacing.inUse ? '. Оны бастаған оқушылардың нәтижелері сақталады, бірақ оларға жаңа нұсқа да ашылады' : ''}.
+                      {replacing.inUse ? '. Оны тапсырғандардың нәтижесі сақталады, жаңа нұсқа оларға ашылмайды' : ''}.
                     </p>
                   )}
                 </fieldset>

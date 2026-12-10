@@ -10,6 +10,7 @@ import {
   type ShuffledQuestion,
 } from "./grading";
 import { computeDeadlineMs, getDeadlineMs } from "./timing";
+import { pickOtherVariantAttempt, studentAttemptsInBank } from "./variants";
 
 const CHUNK = 30;
 
@@ -147,6 +148,20 @@ export const startTest = onCall(
     }
 
     // ── 5c. No result — start new test ────────────────────────────────
+
+    // One variant per subject: a student who took another variant of this test
+    // (the class was moved to this one afterwards) gets no second attempt.
+    // Reads only the student's attempts in this bank (one per subject).
+    if (testData.testBankId && testData.subjectId) {
+      const other = pickOtherVariantAttempt(
+        await studentAttemptsInBank(uid, testData.testBankId),
+        { id: testId, testBankId: testData.testBankId, subjectId: testData.subjectId, classLevel: testData.classLevel }
+      );
+      if (other?.status === "completed") return { phase: "already_completed" as const };
+      if (other) {
+        throw new HttpsError("already-exists", "Начата попытка по другому варианту этого предмета");
+      }
+    }
 
     if (!testData.published) {
       throw new HttpsError("failed-precondition", "Тест не опубликован");

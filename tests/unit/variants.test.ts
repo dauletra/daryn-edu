@@ -8,6 +8,7 @@ import {
 } from '../../src/utils/variants'
 import { testAssignmentChoices } from '../../src/utils/testAssignment'
 import type { Class } from '../../src/types'
+import { pickOtherVariantAttempt } from '../../functions/src/tests/variantRule'
 
 const t = (id: string, subject: string, variantNumber: number, over: Record<string, unknown> = {}) => ({
   id, testBankId: 'b1', subjectId: subject, subject, classLevel: 9 as const, language: 'kz', variantNumber, published: true, ...over,
@@ -65,5 +66,22 @@ describe('testAssignmentChoices with variants', () => {
     expect([...choices.assigned]).toEqual(['9Ә'])
     expect([...choices.preselected]).toEqual(['9Б'])
     expect([...choices.otherVariant]).toEqual([['9А', 'v1']])
+  })
+})
+
+describe('pickOtherVariantAttempt (server)', () => {
+  const test = { id: 'v2', testBankId: 'b1', subjectId: 'math', classLevel: 9 }
+
+  it('finds an attempt at another variant of the same subject and level, finished first', () => {
+    const attempts = [
+      { testId: 'v2', subjectId: 'math', classLevel: 9, status: 'completed' }, // this test itself
+      { testId: 'c1', subjectId: 'chem', classLevel: 9, status: 'completed' }, // other subject
+      { testId: 'm10', subjectId: 'math', classLevel: 10, status: 'completed' }, // other level
+      { testId: 'v3', subjectId: 'math', classLevel: 9, status: 'in_progress' },
+      { testId: 'v1', subjectId: 'math', classLevel: 9, status: 'completed' },
+    ]
+    expect(pickOtherVariantAttempt(attempts, test)?.testId).toBe('v1')
+    expect(pickOtherVariantAttempt(attempts.slice(0, 4), test)?.testId).toBe('v3')
+    expect(pickOtherVariantAttempt(attempts.slice(0, 3), test)).toBeNull()
   })
 })

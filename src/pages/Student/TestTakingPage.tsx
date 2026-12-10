@@ -42,6 +42,8 @@ const START_ERROR_MESSAGES: Record<string, string> = {
   'functions/permission-denied': 'Бұл тест сіздің сыныбыңызға тағайындалмаған',
   'functions/not-found': 'Тест табылмады',
   'functions/failed-precondition': 'Тест әлі дайын емес. Мұғаліміңізге хабарласыңыз',
+  // Started another variant of this subject before the class was moved to this one
+  'functions/already-exists': 'Сіз бұл пәннің тестін басқа нұсқамен бастағансыз. Мұғаліміңізге хабарласыңыз',
 }
 
 function getErrorCode(err: unknown): string {
