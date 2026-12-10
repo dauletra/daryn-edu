@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTest, getResultsByTest, getUsersByIds, getQuestionsByIds, resetStudentTestAccess, markStudentAbsence, getAbsencesByTest } from '@/services/db'
+import { getTest, getResultsByTest, getUsersByIds, getQuestionsByIds, resetStudentTestAccess, markStudentAbsence, getAbsencesByTest, getClassesByTest } from '@/services/db'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/context/ToastContext'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -17,6 +17,8 @@ import { StatGrid, StatCard } from '@/components/ui/StatGrid'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { TestViolations } from '@/components/feedback/TestViolations'
 import type { TestResult, Question } from '@/types'
+import { pendingStudents, type PendingStudent } from '@/utils/testResultInsights'
+import { QuestionStatsSection } from './QuestionStatsSection'
 
 export function TestResultsPage() {
   const { id: testId } = useParams<{ id: string }>()
@@ -33,10 +35,23 @@ export function TestResultsPage() {
     () => getAbsencesByTest(testId!),
     [testId]
   )
-  // Только ученики этого теста (результаты и отсутствия), а не вся школа
+  // Классы, которым назначен тест: из них — кто ещё не сдал
+  const { data: classes } = useFirestoreQuery(() => getClassesByTest(testId!), [testId])
+  const pending = useMemo(
+    () => pendingStudents(classes ?? [], testId!, results ?? [], (absences ?? []).map((a) => a.studentId)),
+    [classes, testId, results, absences]
+  )
+  const classNameById = useMemo(() => new Map((classes ?? []).map((c) => [c.id, c.name])), [classes])
+  const [showAllPending, setShowAllPending] = useState(false)
+
+  // Только ученики этого теста (результаты, отсутствия, ещё не сдавшие), а не вся школа
   const studentIdsKey = useMemo(
-    () => [...new Set([...(results ?? []).map((r) => r.studentId), ...(absences ?? []).map((a) => a.studentId)])].sort().join(','),
-    [results, absences]
+    () => [...new Set([
+      ...(results ?? []).map((r) => r.studentId),
+      ...(absences ?? []).map((a) => a.studentId),
+      ...pending.map((p) => p.studentId),
+    ])].sort().join(','),
+    [results, absences, pending]
   )
   const { data: students, loading: loadingStudents } = useFirestoreQuery(
     () => (studentIdsKey ? getUsersByIds(studentIdsKey.split(','), 'student') : Promise.resolve([])),
@@ -139,11 +154,50 @@ export function TestResultsPage() {
       {/* Stats */}
       {stats && (
         <StatGrid cols={4}>
-          <StatCard label="Тапсырды" value={stats.count} />
+          <StatCard
+            label="Тапсырды"
+            value={pending.length > 0 ? `${stats.count} / ${stats.count + pending.length}` : stats.count}
+          />
           <StatCard label="Орташа балл" value={`${stats.avg}%`} tone="blue" />
           <StatCard label="Үздік" value={`${stats.max}%`} tone="green" />
           <StatCard label="Ең төмен" value={`${stats.min}%`} tone="red" />
         </StatGrid>
+      )}
+
+      {/* Кто ещё не сдал: ученики классов с этим тестом без завершённой попытки и без отметки «болмаған» */}
+      {pending.length > 0 && (
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold text-gray-900 mb-2">
+            Тапсырмағандар <span className="text-gray-400 font-normal">({pending.length})</span>
+          </h2>
+          <DataTable<PendingStudent>
+            rows={showAllPending ? pending : pending.slice(0, 10)}
+            rowKey={(p) => p.studentId}
+            columns={[
+              { key: 'student', header: 'Оқушы', cell: (p) => getStudentName(p.studentId), primary: true, className: 'text-gray-900' },
+              { key: 'class', header: 'Сынып', cell: (p) => classNameById.get(p.classId) ?? '—', className: 'text-gray-500' },
+              {
+                key: 'state',
+                header: 'Күйі',
+                cell: (p) => p.inProgress
+                  ? <Badge variant="warning">Тапсыруда</Badge>
+                  : <span className="text-sm text-gray-500">Бастамаған</span>,
+              },
+            ]}
+            actions={(p) => [
+              { label: 'Болмаған деп белгілеу', onClick: () => setAbsenceModal({ studentId: p.studentId, studentName: getStudentName(p.studentId) }) },
+            ]}
+          />
+          {pending.length > 10 && (
+            <button
+              type="button"
+              onClick={() => setShowAllPending((v) => !v)}
+              className="mt-2 py-1 pointer-coarse:py-2 text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
+            >
+              {showAllPending ? 'Жасыру' : `Барлығын көрсету (${pending.length})`}
+            </button>
+          )}
+        </div>
       )}
 
       {/* Absences */}
@@ -333,6 +387,8 @@ export function TestResultsPage() {
       ) : (
         <p className="text-gray-500 text-center py-8">Бұл тестті әлі ешкім тапсырмады</p>
       )}
+
+      {filteredResults.length > 0 && <QuestionStatsSection testId={test.id} results={filteredResults} />}
 
       {/* Reset confirmation modal */}
       <Modal isOpen={!!confirmReset} onClose={() => setConfirmReset(null)} title="Тестке қол жеткізуді қайта орнату керек пе?">

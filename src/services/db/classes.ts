@@ -9,6 +9,8 @@ import {
   writeBatch,
   arrayUnion,
   arrayRemove,
+  query,
+  where,
 } from 'firebase/firestore'
 import { db } from '@/services/firebase'
 import type { Class, Test } from '@/types'
@@ -17,6 +19,12 @@ import { getTestsByIds } from './tests'
 
 export async function getClasses(): Promise<Class[]> {
   const snap = await getDocs(collection(db, 'classes'))
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Class)
+}
+
+/** Classes the test is assigned to: only those, not the whole school. */
+export async function getClassesByTest(testId: string): Promise<Class[]> {
+  const snap = await getDocs(query(collection(db, 'classes'), where('assignedTests', 'array-contains', testId)))
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Class)
 }
 
