@@ -61,6 +61,7 @@ CI (`.github/workflows/ci.yml`) на каждый push в main и PR: lint, сб
 ### UI-компоненты (`src/components/`)
 - `ui/` — примитивы: `Button`, `Input`, `Modal`, `Badge`, `LoadingSpinner`, `MathText`
 - `layout/` — `AdminLayout`, `ModeratorLayout`, `StudentLayout`, `ProtectedRoute`, `BankHeader`
+- `testing/` — инструменты ученика во время теста: `ToolDock` (панель с вкладками справа от вопроса, в портрете — снизу; ширина тянется), `Calculator` (логика — `src/utils/calculator.ts`), `PeriodicTable`, `SolubilityTable`, `ActivitySeries`, `TestTimer`. Во время теста `AppShell` в `focusMode` — без меню; структура дерева при этом не меняется, иначе страница теста перемонтируется
 - `feedback/` — `ErrorBoundary` (для ошибок в провайдерах), `RouteErrorBoundary` (для `errorElement` React Router; ловит ChunkLoadError после деплоя и автоматически делает один `window.location.reload()`)
 
 ### Hosting (firebase.json)

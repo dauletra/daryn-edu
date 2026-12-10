@@ -26,6 +26,8 @@ interface AppShellProps {
   topSlot?: ReactNode
   /** Блокирует навигацию (ученик во время теста). */
   navDisabled?: boolean
+  /** Без меню и верхней панели, контент — на весь экран без отступов (ученик во время теста). */
+  focusMode?: boolean
 }
 
 const BRAND = 'Daryn Edu'
@@ -119,7 +121,7 @@ function Sidebar({ nav, roleLabel, navDisabled, onNavigate, onClose }: SidebarPr
  * Общая оболочка для всех ролей.
  * ≥ lg — постоянный сайдбар; < lg — верхняя панель + выдвижное меню.
  */
-export function AppShell({ nav, roleLabel, topSlot, navDisabled }: AppShellProps) {
+export function AppShell({ nav, roleLabel, topSlot, navDisabled, focusMode }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const closeDrawer = useCallback(() => setDrawerOpen(false), [])
   const title = useSectionTitle(nav)
@@ -129,51 +131,60 @@ export function AppShell({ nav, roleLabel, topSlot, navDisabled }: AppShellProps
 
   return (
     <div className="flex h-dvh bg-canvas pl-safe pr-safe">
+      {/* focusMode: та же структура дерева (Outlet не должен перемонтироваться — страница теста
+          потеряла бы состояние), меню и верхняя панель просто не рендерятся */}
       {/* Десктоп: постоянный сайдбар */}
-      <aside className="hidden lg:flex w-sidebar shrink-0 flex-col bg-surface border-r border-line">
-        <Sidebar nav={nav} roleLabel={roleLabel} navDisabled={navDisabled} />
-      </aside>
+      {!focusMode && (
+        <aside className="hidden lg:flex w-sidebar shrink-0 flex-col bg-surface border-r border-line">
+          <Sidebar nav={nav} roleLabel={roleLabel} navDisabled={navDisabled} />
+        </aside>
+      )}
 
       {/* Мобильный/планшет: выдвижное меню */}
-      <div
-        className={`lg:hidden fixed inset-0 z-40 ${drawerOpen ? '' : 'pointer-events-none'}`}
-        inert={!drawerOpen}
-      >
+      {!focusMode && (
         <div
-          className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${drawerOpen ? 'opacity-100' : 'opacity-0'}`}
-          onClick={closeDrawer}
-        />
-        <aside
-          role="dialog"
-          aria-modal="true"
-          aria-label="Мәзір"
-          className={`absolute inset-y-0 left-0 w-[min(18rem,85vw)] flex flex-col bg-surface shadow-xl pt-safe pb-safe pl-safe transition-transform duration-200 ease-out ${
-            drawerOpen ? 'translate-x-0' : '-translate-x-full'
-          }`}
+          className={`lg:hidden fixed inset-0 z-40 ${drawerOpen ? '' : 'pointer-events-none'}`}
+          inert={!drawerOpen}
         >
-          <Sidebar
-            nav={nav}
-            roleLabel={roleLabel}
-            navDisabled={navDisabled}
-            onNavigate={closeDrawer}
-            onClose={closeDrawer}
+          <div
+            className={`absolute inset-0 bg-black/40 transition-opacity duration-200 ${drawerOpen ? 'opacity-100' : 'opacity-0'}`}
+            onClick={closeDrawer}
           />
-        </aside>
-      </div>
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Мәзір"
+            className={`absolute inset-y-0 left-0 w-[min(18rem,85vw)] flex flex-col bg-surface shadow-xl pt-safe pb-safe pl-safe transition-transform duration-200 ease-out ${
+              drawerOpen ? 'translate-x-0' : '-translate-x-full'
+            }`}
+          >
+            <Sidebar
+              nav={nav}
+              roleLabel={roleLabel}
+              navDisabled={navDisabled}
+              onNavigate={closeDrawer}
+              onClose={closeDrawer}
+            />
+          </aside>
+        </div>
+      )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="lg:hidden shrink-0 bg-surface border-b border-line pt-safe">
-          <div className="h-topbar flex items-center gap-1 px-2">
-            <IconButton label="Мәзірді ашу" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
-              <MenuIcon />
-            </IconButton>
-            <span className="min-w-0 truncate font-semibold text-gray-900">{title}</span>
-          </div>
-        </header>
+        {!focusMode && (
+          <header className="lg:hidden shrink-0 bg-surface border-b border-line pt-safe">
+            <div className="h-topbar flex items-center gap-1 px-2">
+              <IconButton label="Мәзірді ашу" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen}>
+                <MenuIcon />
+              </IconButton>
+              <span className="min-w-0 truncate font-semibold text-gray-900">{title}</span>
+            </div>
+          </header>
+        )}
 
-        <main className="flex-1 min-h-0 overflow-auto flex flex-col pb-safe">
+        <main className={`flex-1 min-h-0 flex flex-col pb-safe ${focusMode ? 'overflow-hidden pt-safe' : 'overflow-auto'}`}>
           {topSlot}
-          <div className="flex-1 p-4 sm:p-6">
+          {/* focusMode: страница сама раскладывает экран (вопрос + панель инструментов) и сама прокручивается */}
+          <div className={focusMode ? 'flex-1 min-h-0 flex flex-col' : 'flex-1 p-4 sm:p-6'}>
             <Outlet />
           </div>
         </main>

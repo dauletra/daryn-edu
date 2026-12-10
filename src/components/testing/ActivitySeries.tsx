@@ -1,10 +1,4 @@
 import { memo } from 'react'
-import { FloatingTool } from './FloatingTool'
-
-interface ActivitySeriesProps {
-  open: boolean
-  onClose: () => void
-}
 
 /**
  * Standard electrochemical activity series used in Kazakh/Russian school chemistry.
@@ -25,40 +19,34 @@ function getCellColor(sym: string): string {
   return 'bg-slate-200 text-slate-700'
 }
 
-export const ActivitySeries = memo(function ActivitySeries({ open, onClose }: ActivitySeriesProps) {
+/** Ряд активности (вкладка панели инструментов). На широкой панели — одной строкой, на узкой — две по 11. */
+export const ActivitySeries = memo(function ActivitySeries() {
   return (
-    <FloatingTool
-      title="Металдардың белсенділік қатары"
-      open={open}
-      onClose={onClose}
-      width={680}
-      align="center"
-      offsetY={40}
-    >
+    <div>
       {/* Series row */}
-      <div className="flex flex-wrap items-center gap-1 mb-3">
+      <ol aria-label="Белсенділігі кему ретімен" className="grid grid-cols-11 @min-[620px]:grid-cols-22 gap-1 mb-2">
         {SERIES.map((sym) => {
           const isH = sym === 'H'
           return (
-            <div
+            <li
               key={sym}
-              className={`flex flex-col items-center justify-center w-11 h-11 rounded-md border-2 font-bold text-sm ${getCellColor(sym)} ${isH ? 'border-blue-500' : 'border-transparent'}`}
+              className={`flex items-center justify-center h-11 min-w-0 rounded-md border-2 font-bold text-sm @min-[900px]:text-base ${getCellColor(sym)} ${isH ? 'border-blue-500' : 'border-transparent'}`}
               title={isH ? 'Сутегі — белсенділік шегі' : undefined}
             >
               {sym}
-            </div>
+            </li>
           )
         })}
-      </div>
+      </ol>
 
       {/* Direction arrow */}
-      <div className="flex items-center justify-between text-[11px] text-gray-600 px-1 mb-3">
+      <div className="flex items-center justify-between text-xs text-gray-600 px-1 mb-3">
         <span>← Белсенділігі артады</span>
         <span>Белсенділігі кемиді →</span>
       </div>
 
       {/* Rules / notes */}
-      <div className="px-3 py-2 bg-gray-50 rounded-lg border border-gray-200 text-xs leading-relaxed text-gray-700">
+      <div className="px-3 py-2 bg-gray-50 rounded-lg border border-gray-200 text-sm leading-relaxed text-gray-700">
         <div className="font-semibold text-gray-800 mb-1">Негізгі ережелер:</div>
         <ul className="list-disc pl-4 space-y-0.5">
           <li>
@@ -82,7 +70,7 @@ export const ActivitySeries = memo(function ActivitySeries({ open, onClose }: Ac
       </div>
 
       {/* Legend */}
-      <div className="mt-2 flex items-center gap-3 text-[10px] text-gray-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600">
         <div className="flex items-center gap-1">
           <span className="inline-block w-3 h-3 bg-red-100 rounded-sm" />
           <span>Өте белсенді</span>
@@ -100,6 +88,6 @@ export const ActivitySeries = memo(function ActivitySeries({ open, onClose }: Ac
           <span>Аз белсенді</span>
         </div>
       </div>
-    </FloatingTool>
+    </div>
   )
 })

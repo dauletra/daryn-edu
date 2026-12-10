@@ -1,5 +1,4 @@
 import { memo, useEffect, useReducer } from 'react'
-import { FloatingTool } from './FloatingTool'
 import {
   CALC_ERROR_MESSAGES,
   initialCalcState,
@@ -9,8 +8,8 @@ import {
 } from '@/utils/calculator'
 
 interface CalculatorProps {
-  open: boolean
-  onClose: () => void
+  /** Вкладка калькулятора открыта — только тогда он слушает клавиатуру. */
+  active: boolean
 }
 
 /** Клавиатура → клавиша калькулятора. */
@@ -19,20 +18,19 @@ const KEYBOARD: Record<string, CalcKey> = {
   Enter: '=', '=': '=', Backspace: '←', Delete: 'C',
 }
 
-const TOOL_ID = 'calculator'
 
-export const Calculator = memo(function Calculator({ open, onClose }: CalculatorProps) {
+export const Calculator = memo(function Calculator({ active }: CalculatorProps) {
   const [state, press] = useReducer(pressKey, initialCalcState)
 
-  // Клавиатура — только когда фокус в окне калькулятора (или ни на чём):
+  // Клавиатура — только когда фокус во вкладке калькулятора (или ни на чём):
   // Enter на кнопке теста или вариант ответа не превращается в «=».
   useEffect(() => {
-    if (!open) return
+    if (!active) return
     const handler = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      const active = document.activeElement
-      const inside = active?.closest(`[data-tool="${TOOL_ID}"]`)
-      if (!inside && active && active !== document.body) return
+      const focused = document.activeElement
+      const inside = focused?.closest('[data-tool-panel="calc"]')
+      if (!inside && focused && focused !== document.body) return
       const key = /^[0-9]$/.test(e.key) ? (e.key as CalcKey) : KEYBOARD[e.key]
       if (!key) return
       e.preventDefault()
@@ -40,7 +38,7 @@ export const Calculator = memo(function Calculator({ open, onClose }: Calculator
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [open])
+  }, [active])
 
   const evaluated = state.result !== null
   const main = evaluated ? state.result! : state.expr || '0'
@@ -51,7 +49,7 @@ export const Calculator = memo(function Calculator({ open, onClose }: Calculator
       ? CALC_ERROR_MESSAGES[state.error]
       : ''
 
-  const btn = 'h-11 rounded-lg font-medium text-base transition-colors cursor-pointer select-none'
+  const btn = 'h-12 rounded-lg font-medium text-base transition-colors cursor-pointer select-none'
   const num = `${btn} bg-gray-100 text-gray-900 hover:bg-gray-200 active:bg-gray-300`
   const op = `${btn} bg-blue-100 text-blue-800 hover:bg-blue-200 active:bg-blue-300`
   const fn = `${btn} bg-amber-100 text-amber-800 hover:bg-amber-200 active:bg-amber-300`
@@ -65,7 +63,7 @@ export const Calculator = memo(function Calculator({ open, onClose }: Calculator
   )
 
   return (
-    <FloatingTool title="Калькулятор" open={open} onClose={onClose} width={280} toolId={TOOL_ID}>
+    <div className="mx-auto max-w-[340px]">
       <div
         className="mb-3 px-3 py-2 bg-gray-50 rounded-lg border border-gray-200 min-h-[76px] flex flex-col items-end justify-end text-right"
         aria-live="polite"
@@ -112,6 +110,6 @@ export const Calculator = memo(function Calculator({ open, onClose }: Calculator
         {key('.', num, 'Үтір')}
         {key('=', eq, 'Тең')}
       </div>
-    </FloatingTool>
+    </div>
   )
 })

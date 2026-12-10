@@ -14,7 +14,8 @@ const STUDENT_NAV: NavGroup[] = [
 
 function StudentShell() {
   const { isTestingActive } = useTesting()
-  return <AppShell nav={STUDENT_NAV} roleLabel="Оқушы" navDisabled={isTestingActive} />
+  // Во время теста меню не нужно (навигация заблокирована) — место отдаётся вопросу и инструментам
+  return <AppShell nav={STUDENT_NAV} roleLabel="Оқушы" navDisabled={isTestingActive} focusMode={isTestingActive} />
 }
 
 export function StudentLayout() {
