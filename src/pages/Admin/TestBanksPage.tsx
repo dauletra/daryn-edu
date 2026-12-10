@@ -12,10 +12,12 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { isBankOpen } from '@/utils/testTitle'
+import { getCurrentAcademicYear } from '@/utils/academicYear'
 import type { TestBank } from '@/types'
 
 const QUARTERS = [1, 2, 3, 4] as const
-const CURRENT_YEAR = new Date().getFullYear()
+// Учебный год, а не календарный: банк 3–4 тоқсана, созданный в январе, относится к году, начавшемуся в сентябре
+const CURRENT_YEAR = getCurrentAcademicYear()
 const YEAR_OPTIONS = Array.from({ length: 8 }, (_, i) => CURRENT_YEAR - 2 + i)
 
 export function TestBanksPage() {

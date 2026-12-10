@@ -18,10 +18,6 @@ import { ActionMenu } from '@/components/ui/ActionMenu'
 import { TestViolations } from '@/components/feedback/TestViolations'
 import type { TestResult, Question } from '@/types'
 
-const CURRENT_YEAR = new Date().getFullYear()
-const QUARTERS = ['Q1', 'Q2', 'Q3', 'Q4']
-const YEARS = [CURRENT_YEAR - 1, CURRENT_YEAR, CURRENT_YEAR + 1]
-
 export function TestResultsPage() {
   const { id: testId } = useParams<{ id: string }>()
   const { user } = useAuth()
@@ -50,25 +46,21 @@ export function TestResultsPage() {
   // Спиннер — только пока грузятся имена, которых ещё нет (после сброса попытки имена уже есть)
   const namesPending = loadingStudents && studentIdsKey.split(',').some((uid) => uid && !studentById.has(uid))
 
-  const [filterYear, setFilterYear] = useState(CURRENT_YEAR)
-  const [filterQuarter, setFilterQuarter] = useState('')
   const [expandedResultId, setExpandedResultId] = useState<string | null>(null)
   const [expandedQuestions, setExpandedQuestions] = useState<Question[]>([])
   const [confirmReset, setConfirmReset] = useState<{ studentId: string; studentName: string } | null>(null)
   const [absenceModal, setAbsenceModal] = useState<{ studentId: string; studentName: string } | null>(null)
   const [absenceReason, setAbsenceReason] = useState('')
 
+  // Тест лежит в одном банке, поэтому все его попытки — одного тоқсана: фильтр по году не нужен.
+  // (Раньше фильтр по календарному году прятал результаты 3–4 тоқсанов с января: в `year`
+  // попытки пишется год начала учебного года.)
   const filteredResults = useMemo(() => {
     if (!results) return []
     return results
       .filter((r) => r.status === 'completed')
-      .filter((r) => {
-        if (filterQuarter && r.quarter !== `${filterYear}-${filterQuarter}`) return false
-        if (!filterQuarter && r.year !== filterYear) return false
-        return true
-      })
       .sort((a, b) => b.score - a.score)
-  }, [results, filterYear, filterQuarter])
+  }, [results])
 
   const stats = useMemo(() => {
     if (filteredResults.length === 0) return null
@@ -136,9 +128,6 @@ export function TestResultsPage() {
   if (loadingTest || loadingResults || namesPending) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
 
-  const filterSelectClass =
-    'flex-1 sm:flex-none min-w-0 px-2 py-1.5 pointer-coarse:py-2 border border-gray-300 rounded-lg text-sm bg-white'
-
   return (
     <div>
       <PageHeader
@@ -146,37 +135,6 @@ export function TestResultsPage() {
         title={test.title}
         subtitle={test.subject}
       />
-
-      {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 sm:gap-4 mb-6">
-        <div className="flex flex-1 sm:flex-none items-center gap-2">
-          <label htmlFor="results-year" className="text-sm text-gray-600">Жыл:</label>
-          <select
-            id="results-year"
-            value={filterYear}
-            onChange={(e) => setFilterYear(Number(e.target.value))}
-            className={filterSelectClass}
-          >
-            {YEARS.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-1 sm:flex-none items-center gap-2">
-          <label htmlFor="results-quarter" className="text-sm text-gray-600">Тоқсан:</label>
-          <select
-            id="results-quarter"
-            value={filterQuarter}
-            onChange={(e) => setFilterQuarter(e.target.value)}
-            className={filterSelectClass}
-          >
-            <option value="">Барлығы</option>
-            {QUARTERS.map((q) => (
-              <option key={q} value={q}>{q}</option>
-            ))}
-          </select>
-        </div>
-      </div>
 
       {/* Stats */}
       {stats && (
@@ -203,13 +161,12 @@ export function TestResultsPage() {
         </div>
       )}
 
-      {/* Results: ≥ md — сетка 7 колонок, < md — карточка на ученика */}
+      {/* Results: ≥ md — сетка 6 колонок, < md — карточка на ученика */}
       {filteredResults.length > 0 ? (
         <div className="bg-white rounded-xl shadow-sm overflow-hidden">
           <div className="hidden md:flex items-center bg-gray-50 px-4 py-3">
-            <div className="flex-1 grid grid-cols-7 gap-4 text-sm font-medium text-gray-500">
+            <div className="flex-1 grid grid-cols-6 gap-4 text-sm font-medium text-gray-500">
               <span>Оқушы</span>
-              <span>Тоқсан</span>
               <span>Нәтиже</span>
               <span>Қателер</span>
               <span>Уақыты</span>
@@ -253,9 +210,8 @@ export function TestResultsPage() {
                     onClick={() => handleExpandResult(result)}
                     aria-expanded={isExpanded}
                   >
-                    <div className="flex-1 grid grid-cols-7 gap-4 items-center">
+                    <div className="flex-1 grid grid-cols-6 gap-4 items-center">
                       <span className="text-sm text-gray-900 break-words">{studentName}</span>
-                      <span className="text-sm text-gray-500">{result.quarter}</span>
                       <span className="text-sm">{scoreBadge}</span>
                       <span className="text-sm text-gray-500">
                         {result.wrongQuestionIds.length} қате
@@ -306,7 +262,6 @@ export function TestResultsPage() {
                       {scoreBadge}
                       <span>{result.wrongQuestionIds.length} қате</span>
                       <span>{duration}</span>
-                      <span>{result.quarter}</span>
                     </div>
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <span className="text-sm" onClick={(e) => e.stopPropagation()}>
