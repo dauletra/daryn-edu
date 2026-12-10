@@ -24,7 +24,7 @@ export function useFirestoreQuery<T>(queryFn: () => Promise<T>, deps: unknown[] 
         if (!cancelled) setData(result)
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Ошибка загрузки')
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Жүктеу қатесі')
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

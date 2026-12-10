@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTests, getUsers, getTestBanks, updateTest, deleteTest } from '@/services/db'
+import { getTests, getUsers, getTestBanks, setTestPublished, deleteTest } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { formatTestTitle, formatBankTitle } from '@/utils/testTitle'
 import { Badge } from '@/components/ui/Badge'
@@ -61,7 +61,7 @@ export function AdminTestsPage() {
   const handlePublishToggle = async (test: Test) => {
     setSubmitting(true)
     try {
-      await updateTest(test.id, { published: !test.published })
+      await setTestPublished(test, !test.published)
       showSuccess(test.published ? 'Тест жарияланымнан алынды' : 'Тест жарияланды')
       refetch()
     } catch (err) {

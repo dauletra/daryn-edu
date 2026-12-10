@@ -2,7 +2,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { formatTestTitle, isBankOpen } from '@/utils/testTitle'
 import { useAuth } from '@/hooks/useAuth'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestsByBank, updateTest, deleteTest, getQuestionsCount, getClasses, getUsers } from '@/services/db'
+import { getTestsByBank, setTestPublished, deleteTest, getClasses, getUsers } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { useBank } from '@/context/BankContext'
 import { Button } from '@/components/ui/Button'
@@ -38,16 +38,10 @@ export function TestsPage() {
   const isTestAssigned =(testId: string) => classes?.some((cls) => cls.assignedTests?.includes(testId)) ?? false
 
   const handlePublish = async (testId: string, publish: boolean) => {
+    const test = tests?.find((t) => t.id === testId)
+    if (!test) return
     try {
-      if (publish) {
-        const count = await getQuestionsCount(testId)
-        const test = tests?.find((t) => t.id === testId)
-        if (test && test.questionCount > count) {
-          showError(`Банкте жеткілікті сұрақ жоқ. Банкте: ${count}, қажет: ${test.questionCount}`)
-          return
-        }
-      }
-      await updateTest(testId, { published: publish })
+      await setTestPublished(test, publish)
       showSuccess(publish ? 'Тест жарияланды' : 'Тест жарияланымнан алынды')
       refetch()
     } catch (err) {

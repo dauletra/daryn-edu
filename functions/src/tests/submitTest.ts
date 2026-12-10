@@ -32,8 +32,15 @@ export const submitTest = onCall(
       throw new HttpsError("permission-denied", "Результат не принадлежит вам");
     }
 
+    // Idempotent: a retry after a lost response (the first call already graded)
+    // gets the stored result instead of an error, so the student isn't stuck.
     if (resultData.status === "completed") {
-      throw new HttpsError("failed-precondition", "Тест уже завершён");
+      return {
+        score: resultData.score ?? 0,
+        correctCount: resultData.correctCount ?? 0,
+        // Old results have no `total`: every question was graded then.
+        total: resultData.total ?? (resultData.questionIds?.length ?? 0),
+      };
     }
 
     // Within deadline + grace → grade answers sent by the client.

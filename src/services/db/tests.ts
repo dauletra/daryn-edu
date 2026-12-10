@@ -16,6 +16,7 @@ import {
 import { db } from '@/services/firebase'
 import type { Test, ClassLevel } from '@/types'
 import { generateTestTitle } from '@/utils/testTitle'
+import { getQuestionsCount } from './questions'
 
 export async function getTests(): Promise<Test[]> {
   const snap = await getDocs(query(collection(db, 'tests'), orderBy('createdAt', 'desc')))
@@ -63,11 +64,34 @@ export async function createTest(data: {
   return docRef.id
 }
 
+/** Edits test fields. Publishing goes through setTestPublished (it validates questions). */
 export async function updateTest(
   id: string,
-  data: Partial<Pick<Test, 'testBankId' | 'classLevel' | 'subject' | 'subjectId' | 'language' | 'variantNumber' | 'timeLimit' | 'questionCount' | 'published' | 'title' | 'allowCalculator' | 'allowPeriodicTable' | 'allowSolubilityTable' | 'allowActivitySeries'>>
+  data: Partial<Pick<Test, 'testBankId' | 'classLevel' | 'subject' | 'subjectId' | 'language' | 'variantNumber' | 'timeLimit' | 'questionCount' | 'title' | 'allowCalculator' | 'allowPeriodicTable' | 'allowSolubilityTable' | 'allowActivitySeries'>>
 ): Promise<void> {
   await updateDoc(doc(db, 'tests', id), data)
+}
+
+/**
+ * Publishes or unpublishes a test. Publishing checks that the test has enough
+ * active questions for `questionCount` (otherwise startTest fails for students).
+ * Single entry point for every role's publish button.
+ * Throws an Error with a Kazakh message when the test can't be published.
+ */
+export async function setTestPublished(
+  test: Pick<Test, 'id' | 'questionCount'>,
+  published: boolean
+): Promise<void> {
+  if (published) {
+    if (!(test.questionCount > 0)) {
+      throw new Error('Тесттегі сұрақ саны көрсетілмеген. Тест параметрлерін тексеріңіз')
+    }
+    const count = await getQuestionsCount(test.id)
+    if (count < test.questionCount) {
+      throw new Error(`Банкте жеткілікті сұрақ жоқ. Банкте: ${count}, қажет: ${test.questionCount}`)
+    }
+  }
+  await updateDoc(doc(db, 'tests', test.id), { published })
 }
 
 function generateShareToken(): string {

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTestBank, getTestBanks, getTestsByBank, getUsers, updateTest, deleteTest, updateTestBank } from '@/services/db'
+import { getTestBank, getTestBanks, getTestsByBank, getUsers, setTestPublished, deleteTest, updateTestBank } from '@/services/db'
 import { useBank } from '@/context/BankContext'
 import { useToast } from '@/context/ToastContext'
 import { formatTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
@@ -93,7 +93,7 @@ export function TestBankDetailPage() {
   const handlePublishToggle = async (test: Test) => {
     setSubmitting(true)
     try {
-      await updateTest(test.id, { published: !test.published })
+      await setTestPublished(test, !test.published)
       showSuccess(test.published ? 'Тест жарияланымнан алынды' : 'Тест жарияланды')
       refetch()
     } catch (err) {

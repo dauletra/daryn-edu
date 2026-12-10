@@ -26,6 +26,7 @@ import { MathText } from '@/components/ui/MathText'
 import { generateTestTitle, formatBankTitle, isBankOpen } from '@/utils/testTitle'
 import { useAuth } from '@/hooks/useAuth'
 import { useBank } from '@/context/BankContext'
+import { parsePositiveInt } from '@/utils/validation'
 import type { ClassLevel, Question } from '@/types'
 import { LANGUAGES } from '@/types'
 
@@ -74,6 +75,8 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   const [editAllowPeriodicTable, setEditAllowPeriodicTable] = useState(false)
   const [editAllowSolubilityTable, setEditAllowSolubilityTable] = useState(false)
   const [editAllowActivitySeries, setEditAllowActivitySeries] = useState(false)
+  const [metaErrors, setMetaErrors] = useState<Partial<Record<'subject' | 'variantNumber' | 'timeLimit' | 'questionCount', string>>>({})
+  const [savingMeta, setSavingMeta] = useState(false)
 
   const openEditMeta = useCallback(() => {
     if (!test) return
@@ -87,28 +90,49 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
     setEditAllowPeriodicTable(test.allowPeriodicTable ?? false)
     setEditAllowSolubilityTable(test.allowSolubilityTable ?? false)
     setEditAllowActivitySeries(test.allowActivitySeries ?? false)
+    setMetaErrors({})
     setEditMetaOpen(true)
   }, [test])
 
   const handleSaveMeta = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!testId) return
+    if (!testId || savingMeta) return
+
+    // Empty input → Number('') = 0 would silently break the test (0 minutes / 0 questions)
+    const variantNumber = parsePositiveInt(editVariantNumber)
+    const timeLimit = parsePositiveInt(editTimeLimit)
+    const questionCount = parsePositiveInt(editQuestionCount)
+    const activeQuestions = questions?.filter((q) => !q.voided).length ?? 0
+    const errors: typeof metaErrors = {}
+    if (!editSubjectId) errors.subject = 'Пәнді таңдаңыз'
+    if (variantNumber === null) errors.variantNumber = 'Нұсқа нөмірін көрсетіңіз'
+    if (timeLimit === null) errors.timeLimit = 'Уақытты көрсетіңіз'
+    if (questionCount === null) {
+      errors.questionCount = 'Санды көрсетіңіз'
+    } else if (test?.published && questionCount > activeQuestions) {
+      // A published test must stay startable for students
+      errors.questionCount = `Тест жарияланған: банкте тек ${activeQuestions} сұрақ бар`
+    }
+    setMetaErrors(errors)
+    if (variantNumber === null || timeLimit === null || questionCount === null || Object.keys(errors).length > 0) return
+
     const selectedSubject = subjects?.find((s) => s.id === editSubjectId)
     const subjectName = selectedSubject?.name || test?.subject || ''
     const title = generateTestTitle({
       subject: subjectName,
       classLevel: editClassLevel,
-      variantNumber: Number(editVariantNumber),
+      variantNumber,
     })
+    setSavingMeta(true)
     try {
       await updateTest(testId, {
         subjectId: editSubjectId,
         subject: subjectName,
         classLevel: editClassLevel,
         language: editLanguage.trim(),
-        variantNumber: Number(editVariantNumber),
-        timeLimit: Number(editTimeLimit),
-        questionCount: Number(editQuestionCount),
+        variantNumber,
+        timeLimit,
+        questionCount,
         allowCalculator: editAllowCalculator,
         allowPeriodicTable: editAllowPeriodicTable,
         allowSolubilityTable: editAllowSolubilityTable,
@@ -120,6 +144,8 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       refetchTest()
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Қате')
+    } finally {
+      setSavingMeta(false)
     }
   }
 
@@ -496,7 +522,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
         footer={
           <>
             <Button variant="secondary" type="button" onClick={() => setEditMetaOpen(false)} className="flex-1 sm:flex-none">Болдырмау</Button>
-            <Button type="submit" form="edit-meta-form" className="flex-1 sm:flex-none">Сақтау</Button>
+            <Button type="submit" form="edit-meta-form" isLoading={savingMeta} className="flex-1 sm:flex-none">Сақтау</Button>
           </>
         }
       >
@@ -513,6 +539,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
+            {metaErrors.subject && <p className="text-sm text-red-600">{metaErrors.subject}</p>}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="flex flex-col gap-1">
@@ -527,7 +554,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                 ))}
               </select>
             </div>
-            <Input label="Нұсқа нөмірі" type="number" value={editVariantNumber} onChange={(e) => setEditVariantNumber(e.target.value)} min="1" />
+            <Input label="Нұсқа нөмірі" type="number" value={editVariantNumber} onChange={(e) => setEditVariantNumber(e.target.value)} min="1" error={metaErrors.variantNumber} />
           </div>
           <div className="flex flex-col gap-1">
             <label className="text-sm font-medium text-gray-700">Тіл</label>
@@ -542,8 +569,8 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Input label="Уақыт шегі (мин)" type="number" value={editTimeLimit} onChange={(e) => setEditTimeLimit(e.target.value)} min="1" />
-            <Input label="Оқушыға арналған сұрақтар саны" type="number" value={editQuestionCount} onChange={(e) => setEditQuestionCount(e.target.value)} min="1" />
+            <Input label="Уақыт шегі (мин)" type="number" value={editTimeLimit} onChange={(e) => setEditTimeLimit(e.target.value)} min="1" error={metaErrors.timeLimit} />
+            <Input label="Оқушыға арналған сұрақтар саны" type="number" value={editQuestionCount} onChange={(e) => setEditQuestionCount(e.target.value)} min="1" error={metaErrors.questionCount} />
           </div>
           <div className="flex flex-col gap-2">
             <label className="text-sm font-medium text-gray-700">Қол жетімді құралдар</label>

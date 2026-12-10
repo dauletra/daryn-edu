@@ -18,6 +18,12 @@ export const minLength = (min: number): ValidationRule => ({
   message: `Кемінде ${min} таңба`,
 })
 
+/** Whole number ≥ 1 from a number input, or null (empty, 0, negative, fractional). */
+export function parsePositiveInt(value: string): number | null {
+  const n = Number(value.trim())
+  return value.trim() !== '' && Number.isInteger(n) && n >= 1 ? n : null
+}
+
 export function validateField(value: string, rules: ValidationRule[]): string | null {
   for (const rule of rules) {
     if (!rule.validate(value)) return rule.message

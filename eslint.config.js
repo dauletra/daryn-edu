@@ -19,5 +19,13 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+    rules: {
+      // Context files export their Provider together with its hook (useAuth, ...).
+      // Only costs a full reload instead of fast refresh when editing these files.
+      'react-refresh/only-export-components': [
+        'error',
+        { allowConstantExport: true, allowExportNames: ['useAuth', 'useBank', 'useToast', 'useTesting'] },
+      ],
+    },
   },
 ])

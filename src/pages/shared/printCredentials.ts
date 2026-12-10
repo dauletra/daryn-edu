@@ -5,6 +5,20 @@ interface CredentialRow {
 }
 
 /**
+ * Escapes text for HTML. Names come from user input (moderators, bulk import):
+ * unescaped, `<img onerror=…>` in a name would run in the print window, which
+ * shares the app's origin and the signed-in admin's session.
+ */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
  * Open a print-friendly window with student credentials and trigger window.print().
  * Pure function — no React/state dependency, safe to share between pages.
  */
@@ -14,12 +28,14 @@ export function printCredentials(className: string, students: CredentialRow[]): 
   const rows = students
     .map(
       (s, i) =>
-        `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.email}</td><td>${s.plainPassword ?? '—'}</td></tr>`
+        `<tr><td>${i + 1}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.email)}</td><td>${escapeHtml(s.plainPassword ?? '—')}</td></tr>`
     )
     .join('')
 
+  const safeClassName = escapeHtml(className)
+
   const html = `<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>${className} — Кіру деректері</title>
+<html><head><meta charset="utf-8"><title>${safeClassName} — Кіру деректері</title>
 <style>
   body { font-family: Arial, sans-serif; padding: 20px; }
   h2 { margin-bottom: 4px; }
@@ -30,7 +46,7 @@ export function printCredentials(className: string, students: CredentialRow[]): 
   td:first-child { width: 30px; text-align: center; }
   @media print { body { padding: 0; } }
 </style></head><body>
-<h2>${className}</h2>
+<h2>${safeClassName}</h2>
 <p>Оқушылардың кіру деректері</p>
 <table><thead><tr><th>#</th><th>Аты-жөні</th><th>Email</th><th>Құпиясөз</th></tr></thead><tbody>${rows}</tbody></table>
 <script>window.onload=()=>{window.print()}</script>

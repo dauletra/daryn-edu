@@ -5,7 +5,6 @@ import { getAssignedTests, getResult } from '@/services/db'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useState, useEffect } from 'react'
 import { isStudent, type TestResult, type Test } from '@/types'
 import { getResultTotal } from '@/utils/scoreUtils'
 
@@ -18,25 +17,20 @@ export function StudentTestsPage() {
   const { user } = useAuth()
   // Route guard guarantees role === 'student' here, but narrow explicitly for the type checker.
   const studentClassId = user && isStudent(user) ? user.classId : undefined
-  const { data: assigned, loading, error, refetch } = useFirestoreQuery(
-    () => studentClassId ? getAssignedTests(studentClassId) : Promise.resolve([]),
-    [studentClassId]
+  const uid = user?.uid
+  // Tests and their results in one query: a failure shows the error state
+  // instead of a silently empty list, and stale responses are discarded on change.
+  const { data, loading, error, refetch } = useFirestoreQuery(
+    async (): Promise<TestWithStatus[]> => {
+      if (!studentClassId || !uid) return []
+      const assigned = await getAssignedTests(studentClassId)
+      return Promise.all(
+        assigned.map(async (test) => ({ test, result: await getResult(uid, test.id) }))
+      )
+    },
+    [studentClassId, uid]
   )
-  const [testsWithStatus, setTestsWithStatus] = useState<TestWithStatus[]>([])
-  const [loadingResults, setLoadingResults] = useState(false)
-
-  useEffect(() => {
-    if (!assigned || !user) return
-    setLoadingResults(true)
-    Promise.all(
-      assigned.map(async (test) => {
-        const result = await getResult(user.uid, test.id)
-        return { test, result }
-      })
-    )
-      .then(setTestsWithStatus)
-      .finally(() => setLoadingResults(false))
-  }, [assigned, user])
+  const testsWithStatus = data ?? []
 
   if (!studentClassId) {
     return (
@@ -47,13 +41,13 @@ export function StudentTestsPage() {
     )
   }
 
-  if (loading || loadingResults) return <LoadingSpinner />
+  if (loading) return <LoadingSpinner />
 
   if (error) {
     return (
       <div>
         <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mb-4">Менің тесттерім</h1>
-        <p className="text-red-600 mb-4">Тесттерді жүктеу қатесі: {error}</p>
+        <p className="text-red-600 mb-4">Тесттерді жүктеу мүмкін болмады. Интернет қосылымын тексеріңіз.</p>
         <Button onClick={refetch}>Қайта көру</Button>
       </div>
     )

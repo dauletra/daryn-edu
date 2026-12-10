@@ -40,10 +40,22 @@ const START_ERROR_MESSAGES: Record<string, string> = {
   'functions/failed-precondition': 'Тест әлі дайын емес. Мұғаліміңізге хабарласыңыз',
 }
 
-function getStartErrorMessage(err: unknown): string {
-  const code = typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : ''
-  return START_ERROR_MESSAGES[code] ?? 'Тестті бастау мүмкін болмады. Қайталап көріңіз'
+function getErrorCode(err: unknown): string {
+  return typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : ''
 }
+
+function getStartErrorMessage(err: unknown): string {
+  return START_ERROR_MESSAGES[getErrorCode(err)] ?? 'Тестті бастау мүмкін болмады. Қайталап көріңіз'
+}
+
+/**
+ * submitTest errors a retry can't fix: the attempt was reset by the teacher
+ * (not-found) or belongs to someone else. Everything else (network, timeouts) is retryable.
+ */
+const FATAL_SUBMIT_CODES = new Set(['functions/not-found', 'functions/permission-denied'])
+
+/** Throttled auto-save: at most one write per interval (plus flushes when the page is hidden). */
+const AUTOSAVE_INTERVAL_MS = 60_000
 
 // Local copy of answers: covers the debounce window of auto-save when the page
 // is refreshed or closed. Storage may be unavailable (private mode) — ignore errors.
@@ -87,7 +99,8 @@ export function TestTakingPage() {
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false)
   const [score, setScore] = useState<{ correct: number; total: number; percent: number } | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [submitError, setSubmitError] = useState(false)
+  /** retry: network-type failure, can resend; fatal: attempt is gone, only way out is back to the list. */
+  const [submitError, setSubmitError] = useState<'retry' | 'fatal' | null>(null)
   const [timeExpired, setTimeExpired] = useState(false)
   const [showFullscreenWarning, setShowFullscreenWarning] = useState(false)
   const [showTabWarning, setShowTabWarning] = useState(false)
@@ -105,6 +118,7 @@ export function TestTakingPage() {
   const submittedRef = useRef(false)
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null)
   const lastSavedRef = useRef<string>('')
+  const savingHashRef = useRef<string>('')
   const wasFullscreenRef = useRef(false)
   const wasHiddenRef = useRef(false)
   const testStartTimeRef = useRef<number>(0)
@@ -145,30 +159,44 @@ export function TestTakingPage() {
     flushTimerRef.current = setTimeout(() => { flushEvents() }, 3000)
   }, [flushEvents])
 
-  // --- Auto-save: debounced on change ---
+  // --- Auto-save: throttled (one write per AUTOSAVE_INTERVAL_MS) + flush when the page is hidden ---
+  // Each write costs a Firestore write plus a rules read, so we don't write on every pick.
+  // Picks in between are covered by the localStorage backup on this device.
 
-  const autoSave = useCallback(async (currentAnswers: (number | null)[]) => {
+  const saveNow = useCallback(async () => {
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current)
+      saveTimeoutRef.current = null
+    }
     if (submittedRef.current || !resultId || !questions.length) return
+    const current = answersRef.current
+    const hash = JSON.stringify(current)
+    // Already saved, or the same state is being saved right now (hidden + pagehide fire together)
+    if (hash === lastSavedRef.current || hash === savingHashRef.current) return
+    savingHashRef.current = hash
     const answerDocs = questions.map((q, i) => ({
       questionId: q.id,
-      selectedIndex: currentAnswers[i] ?? -1,
+      selectedIndex: current[i] ?? -1,
     }))
     try {
       await updateResult(resultId, { answers: answerDocs })
+      // Marked saved only on success, so a failed save is retried on the next flush
+      lastSavedRef.current = hash
     } catch {
-      // Silent fail on auto-save
+      // Offline etc.: the local backup still has the answers
+    } finally {
+      if (savingHashRef.current === hash) savingHashRef.current = ''
     }
   }, [resultId, questions])
 
-  const scheduleSave = useCallback((newAnswers: (number | null)[]) => {
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current)
+  const scheduleSave = useCallback(() => {
+    // A pending save will pick up the latest answers from answersRef
+    if (saveTimeoutRef.current) return
     saveTimeoutRef.current = setTimeout(() => {
-      const hash = JSON.stringify(newAnswers)
-      if (hash === lastSavedRef.current) return
-      lastSavedRef.current = hash
-      autoSave(newAnswers)
-    }, 5000)
-  }, [autoSave])
+      saveTimeoutRef.current = null
+      void saveNow()
+    }, AUTOSAVE_INTERVAL_MS)
+  }, [saveNow])
 
   const playBeep = useCallback(() => {
     try {
@@ -198,21 +226,19 @@ export function TestTakingPage() {
     enterFullscreen()
   }, [enterFullscreen])
 
-  // Save on tab close
+  // Flush unsaved answers when the page is hidden (app switch on a tablet, tab close)
+  // or unloaded. Best-effort: the write may not finish on close; the local backup covers that.
   useEffect(() => {
-    if (phase !== 'testing' || !resultId || !questions.length) return
-    const handleBeforeUnload = () => {
-      if (submittedRef.current) return
-      const answerDocs = questions.map((q, i) => ({
-        questionId: q.id,
-        selectedIndex: answersRef.current[i] ?? -1,
-      }))
-      // Best-effort save on tab close (may not complete)
-      updateResult(resultId, { answers: answerDocs }).catch(() => {})
+    if (phase !== 'testing') return
+    const flush = () => { void saveNow() }
+    const onVisChange = () => { if (document.hidden) flush() }
+    document.addEventListener('visibilitychange', onVisChange)
+    window.addEventListener('pagehide', flush)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisChange)
+      window.removeEventListener('pagehide', flush)
     }
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [phase, resultId, questions])
+  }, [phase, saveNow])
 
   // Cleanup save timeout
   useEffect(() => {
@@ -331,7 +357,7 @@ export function TestTakingPage() {
     submittedRef.current = true
     setConfirmSubmitOpen(false)
     setSubmitting(true)
-    setSubmitError(false)
+    setSubmitError(null)
     if (fromTimer) setTimeExpired(true)
 
     // Flush any pending audit events before submitting (best-effort)
@@ -349,9 +375,15 @@ export function TestTakingPage() {
       setScore({ correct: result.correctCount, total: result.total, percent: result.score })
       if (testStartTimeRef.current) setDurationMs(Date.now() - testStartTimeRef.current)
       setPhase('finished')
-    } catch {
-      submittedRef.current = false
-      setSubmitError(true)
+    } catch (err) {
+      if (FATAL_SUBMIT_CODES.has(getErrorCode(err))) {
+        // The attempt no longer exists: the local copy would leak into a new attempt
+        clearAnswersBackup(backupKey)
+        setSubmitError('fatal')
+      } else {
+        submittedRef.current = false
+        setSubmitError('retry')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -464,7 +496,7 @@ export function TestTakingPage() {
     setAnswers(newAnswers)
     answersRef.current = newAnswers
     writeAnswersBackup(backupKey, newAnswers)
-    scheduleSave(newAnswers)
+    scheduleSave()
   }
 
   const unansweredCount = answers.filter((a) => a === null).length
@@ -659,7 +691,7 @@ export function TestTakingPage() {
                 <button
                   key={i}
                   onClick={() => selectAnswer(i)}
-                  disabled={submitting || submitError}
+                  disabled={submitting || submitError !== null}
                   aria-pressed={answers[currentIndex] === i}
                   className={`flex items-start text-left px-4 py-3 pointer-coarse:py-3.5 rounded-lg border-2 transition-colors cursor-pointer ${
                     answers[currentIndex] === i
@@ -681,7 +713,7 @@ export function TestTakingPage() {
             <Button
               variant="secondary"
               onClick={() => setCurrentIndex((i) => Math.max(0, i - 1))}
-              disabled={currentIndex === 0 || submitting || submitError}
+              disabled={currentIndex === 0 || submitting || submitError !== null}
               className="justify-self-start"
             >
               ← Артқа
@@ -689,7 +721,7 @@ export function TestTakingPage() {
             <Button
               variant="danger"
               onClick={() => setConfirmSubmitOpen(true)}
-              disabled={submitting || submitError}
+              disabled={submitting || submitError !== null}
             >
               <span className="sm:hidden">Аяқтау</span>
               <span className="hidden sm:inline">Тестті аяқтау</span>
@@ -697,7 +729,7 @@ export function TestTakingPage() {
             <Button
               variant="secondary"
               onClick={() => setCurrentIndex((i) => Math.min(questions.length - 1, i + 1))}
-              disabled={currentIndex === questions.length - 1 || submitting || submitError}
+              disabled={currentIndex === questions.length - 1 || submitting || submitError !== null}
               className="justify-self-end"
             >
               Алға →
@@ -745,13 +777,28 @@ export function TestTakingPage() {
         )}
 
         {/* Submit error with retry */}
-        {submitError && !submitting && (
+        {submitError === 'retry' && !submitting && (
           <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-            <div className="bg-white rounded-xl p-6 text-center shadow-lg max-w-sm mx-4">
-              <p className="text-red-600 font-medium mb-2">Нәтижелерді жіберу мүмкін болмады</p>
+            <div role="alertdialog" aria-labelledby="submit-error-title" className="bg-white rounded-xl p-6 text-center shadow-lg max-w-sm mx-4">
+              <p id="submit-error-title" className="text-red-600 font-medium mb-2">Нәтижелерді жіберу мүмкін болмады</p>
               <p className="text-sm text-gray-500 mb-4">Интернет қосылымын тексеріңіз</p>
               <Button onClick={() => handleSubmit(timeExpired)}>
                 Қайта көру
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* Attempt no longer exists (reset by the teacher): retrying can't help */}
+        {submitError === 'fatal' && (
+          <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+            <div role="alertdialog" aria-labelledby="submit-fatal-title" className="bg-white rounded-xl p-6 text-center shadow-lg max-w-sm mx-4">
+              <p id="submit-fatal-title" className="text-red-600 font-medium mb-2">Бұл тест әрекеті табылмады</p>
+              <p className="text-sm text-gray-500 mb-4">
+                Мұғалім нәтижені қайта орнатқан болуы мүмкін. Мұғаліміңізге хабарласыңыз.
+              </p>
+              <Button onClick={() => navigate('/student/tests', { replace: true })}>
+                Тесттерге оралу
               </Button>
             </div>
           </div>
