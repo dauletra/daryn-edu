@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { docId, requestData } from "../validation";
 import { Timestamp, type DocumentSnapshot } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
 import {
@@ -27,11 +28,10 @@ export const startTest = onCall(
     }
 
     const uid = request.auth.uid;
-    const { testId, device } = request.data as { testId: string; device?: unknown };
-
-    if (!testId || typeof testId !== "string") {
-      throw new HttpsError("invalid-argument", "testId обязателен");
-    }
+    const data = requestData(request);
+    // docId: an id like "t1/questions/q1" would otherwise point at another document
+    const testId = docId(data.testId, "testId");
+    const device = data.device;
 
     // 2. Role check — only students
     const userDoc = await db.collection("users").doc(uid).get();

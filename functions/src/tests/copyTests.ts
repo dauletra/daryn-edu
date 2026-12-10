@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { docId, docIds } from "../validation";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
 
@@ -44,20 +45,15 @@ export const copyTests = onCall(
       throw new HttpsError("permission-denied", "Тесттерді тек әкімші көшіре алады");
     }
 
-    const { testIds: rawIds, targetBankId } = (request.data ?? {}) as {
+    const { testIds: rawIds, targetBankId: rawBankId } = (request.data ?? {}) as {
       testIds?: unknown;
       targetBankId?: unknown;
     };
-    if (typeof targetBankId !== "string" || !targetBankId) {
-      throw new HttpsError("invalid-argument", "Мақсатты банк көрсетілмеген");
-    }
-    if (
-      !Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > MAX_TESTS ||
-      !rawIds.every((id) => typeof id === "string" && id)
-    ) {
+    const targetBankId = docId(rawBankId, "targetBankId");
+    if (!Array.isArray(rawIds) || rawIds.length === 0 || rawIds.length > MAX_TESTS) {
       throw new HttpsError("invalid-argument", `1-ден ${MAX_TESTS}-ге дейін тест таңдаңыз`);
     }
-    const testIds = [...new Set(rawIds as string[])];
+    const testIds = docIds(rawIds, "testIds", MAX_TESTS);
 
     const bankSnap = await db.collection("testBanks").doc(targetBankId).get();
     if (!bankSnap.exists) {

@@ -4,6 +4,7 @@ import { db } from "../firebaseAdmin";
 import { finalizeAttempt } from "../tests/grading";
 import { GRACE_PERIOD_MS, getDeadlineMs } from "../tests/timing";
 import { backfillTestsInUseOnce } from "./backfillTestsInUse";
+import { migratePlainPasswordsOnce } from "./migratePlainPasswords";
 
 /** Keeps one run well within the timeout; any rest is picked up the next night. */
 const MAX_PER_RUN = 500;
@@ -74,6 +75,13 @@ export const finalizeAbandoned = onSchedule(
       if (backfill) logger.info("backfillTestsInUse", backfill);
     } catch (err) {
       logger.error("backfillTestsInUse failed (retried next night)", err);
+    }
+    // One-time: student passwords from users/{uid} into admin-only credentials/{uid}
+    try {
+      const moved = await migratePlainPasswordsOnce();
+      if (moved) logger.info("migratePlainPasswords", moved);
+    } catch (err) {
+      logger.error("migratePlainPasswords failed (retried next night)", err);
     }
 
     const result = await finalizeAbandonedAttempts();

@@ -4,7 +4,6 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
-  getDoc,
   query,
   where,
 } from 'firebase/firestore'
@@ -15,11 +14,7 @@ import type { TestResult } from '@/types'
 // Result documents are created exclusively by the startTest Cloud Function,
 // which ensures shuffledQuestions and optionsMap are always present.
 
-export async function getResult(studentId: string, testId: string): Promise<TestResult | null> {
-  const docSnap = await getDoc(doc(db, 'results', `${studentId}_${testId}`))
-  if (!docSnap.exists()) return null
-  return { id: docSnap.id, ...docSnap.data() } as TestResult
-}
+// Students can't read results (rules): they get status and score from getMyResults.
 
 export async function updateResult(
   resultId: string,
@@ -34,11 +29,6 @@ export async function getResultsByTest(testId: string): Promise<TestResult[]> {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as TestResult)
 }
 
-export async function getResultsByStudent(studentId: string): Promise<TestResult[]> {
-  const q = query(collection(db, 'results'), where('studentId', '==', studentId))
-  const snap = await getDocs(q)
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as TestResult)
-}
 
 export async function getActiveResultsForTest(testId: string): Promise<TestResult[]> {
   const q = query(

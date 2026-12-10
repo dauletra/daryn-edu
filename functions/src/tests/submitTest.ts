@@ -1,5 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db } from "../firebaseAdmin";
+import { docId, requestData } from "../validation";
 import { finalizeAttempt, getStoredScore, type AnswerInput } from "./grading";
 
 /** More answers than any test can have: protects the result doc from junk. */
@@ -30,13 +31,11 @@ export const submitTest = onCall(
     }
 
     const uid = request.auth.uid;
-    const { resultId, answers: rawAnswers } = (request.data ?? {}) as {
-      resultId?: unknown;
-      answers?: unknown;
-    };
-    const answers = parseAnswers(rawAnswers);
+    const data = requestData(request);
+    const resultId = docId(data.resultId, "resultId");
+    const answers = parseAnswers(data.answers);
 
-    if (typeof resultId !== "string" || !resultId || answers === null) {
+    if (answers === null) {
       throw new HttpsError("invalid-argument", "resultId и answers обязательны");
     }
 

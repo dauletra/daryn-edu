@@ -1,7 +1,8 @@
 interface CredentialRow {
   name: string
   email: string
-  plainPassword?: string
+  /** Absent for moderators (passwords are admin-only): the column is then left out. */
+  password?: string
 }
 
 /**
@@ -25,10 +26,13 @@ function escapeHtml(value: string): string {
 export function printCredentials(className: string, students: CredentialRow[]): void {
   if (students.length === 0) return
 
+  const withPasswords = students.some((s) => s.password)
   const rows = students
     .map(
       (s, i) =>
-        `<tr><td>${i + 1}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.email)}</td><td>${escapeHtml(s.plainPassword ?? '—')}</td></tr>`
+        `<tr><td>${i + 1}</td><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.email)}</td>` +
+        (withPasswords ? `<td>${escapeHtml(s.password ?? '—')}</td>` : '') +
+        '</tr>'
     )
     .join('')
 
@@ -48,13 +52,16 @@ export function printCredentials(className: string, students: CredentialRow[]): 
 </style></head><body>
 <h2>${safeClassName}</h2>
 <p>Оқушылардың кіру деректері</p>
-<table><thead><tr><th>#</th><th>Аты-жөні</th><th>Email</th><th>Құпиясөз</th></tr></thead><tbody>${rows}</tbody></table>
-<script>window.onload=()=>{window.print()}</script>
+<table><thead><tr><th>#</th><th>Аты-жөні</th><th>Email</th>${withPasswords ? '<th>Құпиясөз</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>
 </body></html>`
 
   const w = window.open('', '_blank')
   if (w) {
     w.document.write(html)
     w.document.close()
+    // Printed from here, not by an inline script: the window inherits the app's
+    // Content-Security-Policy, which forbids inline scripts
+    w.focus()
+    w.print()
   }
 }

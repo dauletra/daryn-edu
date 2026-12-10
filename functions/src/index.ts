@@ -6,6 +6,9 @@
  * bundle small per function (e.g. submitTest doesn't load the AI prompt).
  */
 
+// Must stay the first import: sets maxInstances before the functions are defined
+import "./globalOptions";
+
 export { generateQuestions } from "./ai/generateQuestions";
 export { generateReport } from "./ai/generateReport";
 export { generateCompareReport } from "./ai/generateCompareReport";
@@ -18,5 +21,8 @@ export { amendQuestion } from "./tests/amendQuestion";
 export { migrateResultsData } from "./maintenance/migrateResultsData";
 export { cleanupOldResults } from "./maintenance/cleanupOldResults";
 export { finalizeAbandoned } from "./maintenance/finalizeAbandoned";
+export { getOpenTest } from "./tests/openTest";
+export { getMyResults } from "./tests/myResults";
+export { createStudents, createModerator, resetStudentPassword, deleteStudents } from "./users/accounts";
 export { onUserDeleted } from "./auth/onUserDeleted";
 export { promoteAcademicYear } from "./classes/promoteAcademicYear";

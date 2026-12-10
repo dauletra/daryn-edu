@@ -2,6 +2,7 @@ import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { db, claudeApiKey } from "../firebaseAdmin";
 import { callClaude } from "./claudeClient";
 import { checkRateLimit } from "./rateLimiter";
+import { requestData } from "../validation";
 
 interface ClassStat {
   className: string;
@@ -61,6 +62,27 @@ interface GenerateReportResponse {
 }
 
 const MAX_INSTRUCTIONS_LENGTH = 2000;
+/** A whole school's parallel fits easily; bounds the prompt (and the API bill). */
+const MAX_PAYLOAD_CHARS = 300_000;
+
+/**
+ * Student names are replaced with [S1], [S2]… before the data goes to the AI
+ * provider, and put back into the finished text: the report still names weak
+ * students, but no personal data of minors leaves the project.
+ */
+export function pseudonymizeStudents(students: StudentStat[]): {
+  students: StudentStat[];
+  restore: (text: string) => string;
+} {
+  const names: string[] = [];
+  const pseudo = students.map((s, i) => {
+    names.push(String(s.name ?? ""));
+    return { ...s, name: `[S${i + 1}]` };
+  });
+  const restore = (text: string) =>
+    text.replace(/\[S(\d{1,5})\]|\bS(\d{1,5})\b/g, (m, a?: string, b?: string) => names[Number(a ?? b) - 1] ?? m);
+  return { students: pseudo, restore };
+}
 
 function validatePayload(data: unknown): asserts data is ReportPayload {
   if (!data || typeof data !== "object") {
@@ -84,6 +106,9 @@ function validatePayload(data: unknown): asserts data is ReportPayload {
     !Array.isArray(d.byStudent)
   ) {
     throw new HttpsError("invalid-argument", "Агрегациялық деректер толық емес");
+  }
+  if (JSON.stringify(d).length > MAX_PAYLOAD_CHARS) {
+    throw new HttpsError("invalid-argument", "Деректер тым көп");
   }
 }
 
@@ -175,10 +200,11 @@ ${customInstructions || "(жоқ — стандартты құрылым қол�
 - \`byClass\` — әр сынып үшін орташа балл және өту көрсеткіші.
 - \`bySubject\` — әр пән үшін орташа балл.
 - \`byClassSubject\` — «сынып × пән» матрицасы (қай сынып қандай пәнде қалай үлгерген).
-- \`byStudent\` — әр оқушы туралы: аты, сыныбы, орташа балл, әр пән бойынша балл. Орташа балл бойынша өсу ретімен сұрыпталған.
+- \`byStudent\` — әр оқушы туралы: белгісі ([S1], [S2]… — оқушы есімінің орнына), сыныбы, орташа балл, әр пән бойынша балл. Орташа балл бойынша өсу ретімен сұрыпталған.
 
 # Шектеулер
 
+- Оқушыны атағанда оның белгісін ([S12] сияқты) өзгертпей, жақшасымен жаз: жүйе оны оқушының есіміне ауыстырады.
 - Толық анықтама 600–1500 сөз аралығында болсын (нұсқау өзгеше талап етпесе).
 - Markdown тыйым салынған. Тек тегіс мәтін мен нөмірленген бөлімдер/тізімдер.
 - Тек қазақ тілі.`;
@@ -208,7 +234,7 @@ export const generateReport = onCall(
       );
     }
 
-    const { data } = (request.data ?? {}) as GenerateReportRequest;
+    const { data } = requestData(request) as Partial<GenerateReportRequest>;
     validatePayload(data);
 
     const customInstructions = (data.customInstructions ?? "")
@@ -218,7 +244,8 @@ export const generateReport = onCall(
 
     await checkRateLimit(uid);
 
-    const { system, user } = buildReportPrompts(data, customInstructions);
-    return { text: await callClaude({ system, user }) };
+    const { students, restore } = pseudonymizeStudents(data.byStudent);
+    const { system, user } = buildReportPrompts({ ...data, byStudent: students }, customInstructions);
+    return { text: restore(await callClaude({ system, user })) };
   }
 );

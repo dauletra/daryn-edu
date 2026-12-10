@@ -5,7 +5,9 @@ import {
   getClass, getTests, getUsers, getTestBanks,
   assignTestToClass, removeTestFromClass,
   removeStudentFromClass, createStudentsBulk, deleteClass, updateClass, renameClass,
+  getStudentPasswords,
 } from '@/services/db'
+import { ResetPasswordModal } from '@/pages/shared/ResetPasswordModal'
 import { useToast } from '@/context/ToastContext'
 import { useAuth } from '@/hooks/useAuth'
 import { useBank } from '@/context/BankContext'
@@ -60,6 +62,17 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   const [confirmDeleteClass, setConfirmDeleteClass] = useState(false)
 
   const classStudents = allStudents?.filter((s) => cls?.studentIds?.includes(s.uid)) ?? []
+
+  // Stored passwords: admins only (credentials/{uid}); moderators reset instead
+  const isAdmin = user?.role === 'admin'
+  const classStudentIds = classStudents.map((s) => s.uid).join(',')
+  const { data: passwords, refetch: refetchPasswords } = useFirestoreQuery(
+    () => (isAdmin && classStudentIds ? getStudentPasswords(classStudentIds.split(',')) : Promise.resolve(new Map<string, string>())),
+    [isAdmin, classStudentIds]
+  )
+  const passwordOf = (s: { uid: string; plainPassword?: string }) =>
+    passwords?.get(s.uid) ?? s.plainPassword
+  const [resetTarget, setResetTarget] = useState<{ uid: string; name: string; email: string } | null>(null)
   const alreadyAssigned = new Set(cls?.assignedTests ?? [])
   // Past academic year: kept as history for reports, no edits
   const readOnly = !!cls?.archived
@@ -235,7 +248,10 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
   }
 
   const handlePrintCredentials = () => {
-    printCredentials(cls?.name ?? '', classStudents)
+    printCredentials(
+      cls?.name ?? '',
+      classStudents.map((s) => ({ name: s.name, email: s.email, password: isAdmin ? passwordOf(s) : undefined }))
+    )
   }
 
   if (loadingClass) return <LoadingSpinner />
@@ -345,9 +361,15 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
               { key: 'index', header: '#', cell: ({ index }) => index + 1, hideOnMobile: true, className: 'w-10 text-gray-400' },
               { key: 'name', header: 'Аты-жөні', cell: ({ s }) => s.name, primary: true, className: 'text-gray-900' },
               { key: 'email', header: 'Email', cell: ({ s }) => s.email, className: 'font-mono text-xs text-gray-500 break-all' },
-              { key: 'password', header: 'Құпиясөз', cell: ({ s }) => s.plainPassword ?? '—', className: 'font-mono text-xs text-gray-500' },
+              ...(isAdmin
+                ? [{ key: 'password', header: 'Құпиясөз', cell: ({ s }: { s: (typeof classStudents)[number] }) => passwordOf(s) ?? '—', className: 'font-mono text-xs text-gray-500' }]
+                : []),
             ]}
             actions={readOnly ? undefined : ({ s }) => [
+              {
+                label: 'Құпиясөзді жаңарту',
+                onClick: () => setResetTarget({ uid: s.uid, name: s.name, email: s.email }),
+              },
               {
                 label: 'Сыныптан шығару',
                 variant: 'danger',
@@ -568,7 +590,10 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
           )}
           {createdStudents.length > 0 && (
             <div>
-              <p className="text-sm text-gray-600 mb-2">Бұл деректерді сақтап, оқушыларға таратыңыз:</p>
+              <p className="text-sm text-gray-600 mb-2">
+                Бұл деректерді сақтап, оқушыларға таратыңыз
+                {isAdmin ? ':' : ': құпиясөздер тек қазір көрінеді (кейін — «Құпиясөзді жаңарту»).'}
+              </p>
               {/* < sm — карточки (удобно копировать), ≥ sm — таблица с прокруткой */}
               <DataTable
                 tableFrom="sm"
@@ -582,11 +607,23 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
               />
             </div>
           )}
-          <div className="flex justify-end">
+          <div className="flex justify-end gap-2">
+            {createdStudents.length > 0 && (
+              <Button variant="secondary" onClick={() => printCredentials(cls.name, createdStudents)}>
+                Басып шығару
+              </Button>
+            )}
             <Button onClick={() => { setCredentialsModalOpen(false); setCreatedStudents([]); setBulkErrors([]) }}>Жабу</Button>
           </div>
         </div>
       </Modal>
+
+      <ResetPasswordModal
+        student={resetTarget}
+        className={cls.name}
+        onClose={() => setResetTarget(null)}
+        onReset={() => { if (isAdmin) refetchPasswords() }}
+      />
 
       {/* Delete Class Confirmation */}
       <Modal isOpen={confirmDeleteClass} onClose={() => setConfirmDeleteClass(false)} title="Сыныпты жою керек пе?">

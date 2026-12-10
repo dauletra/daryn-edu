@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { docId, requestData } from "../validation";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
 import { getSavedAnswers, scoreAnswers, toQuestionKey, type QuestionKey } from "./grading";
@@ -27,15 +28,9 @@ export const amendQuestion = onCall(
       throw new HttpsError("unauthenticated", "Авторизация қажет");
     }
 
-    const { testId, questionId, action, correctIndex } = (request.data ?? {}) as {
-      testId?: unknown;
-      questionId?: unknown;
-      action?: unknown;
-      correctIndex?: unknown;
-    };
-    if (typeof testId !== "string" || !testId || typeof questionId !== "string" || !questionId) {
-      throw new HttpsError("invalid-argument", "testId және questionId міндетті");
-    }
+    const { action, correctIndex, ...data } = requestData(request);
+    const testId = docId(data.testId, "testId");
+    const questionId = docId(data.questionId, "questionId");
     if (action !== "setCorrect" && action !== "void" && action !== "restore") {
       throw new HttpsError("invalid-argument", "Белгісіз әрекет");
     }

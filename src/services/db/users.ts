@@ -1,19 +1,15 @@
 import {
   collection,
   doc,
-  setDoc,
   updateDoc,
   getDocs,
   getDoc,
   query,
   where,
-  serverTimestamp,
-  writeBatch,
-  arrayUnion,
-  arrayRemove,
+  documentId,
 } from 'firebase/firestore'
-import { createUserWithEmailAndPassword } from 'firebase/auth'
-import { db, secondaryAuth } from '@/services/firebase'
+import { httpsCallable } from 'firebase/functions'
+import { db, functions } from '@/services/firebase'
 import type { AppUser, AdminUser, ModeratorUser, StudentUser, Class } from '@/types'
 import { generateEmailFromName, generatePassword } from '@/utils/transliterate'
 
@@ -36,59 +32,59 @@ export async function getUser(uid: string): Promise<AppUser | null> {
   return { uid: docSnap.id, ...docSnap.data() } as AppUser
 }
 
-async function createUserAccount(email: string, password: string): Promise<string> {
-  const credential = await createUserWithEmailAndPassword(secondaryAuth, email, password)
-  await secondaryAuth.signOut()
-  return credential.user.uid
-}
+// Accounts are created, deleted and re-passworded by Cloud Functions (Admin SDK):
+// the client can't create Auth users, and passwords live in credentials/{uid},
+// readable by admins only.
+
+const createModeratorCallable = httpsCallable<
+  { name: string; email: string; password: string },
+  { uid: string }
+>(functions, 'createModerator')
+
+const createStudentsCallable = httpsCallable<
+  { classId: string; students: { name: string; email: string; password: string }[] },
+  { created: { uid: string; name: string; email: string; password: string }[]; errors: string[] }
+>(functions, 'createStudents', { timeout: 300000 })
+
+const resetStudentPasswordCallable = httpsCallable<{ uid: string }, { password: string }>(
+  functions, 'resetStudentPassword'
+)
+
+const deleteStudentsCallable = httpsCallable<{ uids: string[] }, { deleted: number }>(
+  functions, 'deleteStudents', { timeout: 300000 }
+)
 
 export async function createModerator(name: string, email: string, password: string): Promise<string> {
-  const uid = await createUserAccount(email, password)
-  await setDoc(doc(db, 'users', uid), {
-    name,
-    email,
-    role: 'moderator',
-    createdAt: serverTimestamp(),
-  })
-  return uid
+  const res = await createModeratorCallable({ name, email, password })
+  return res.data.uid
 }
 
 export async function toggleModeratorStatus(uid: string, disabled: boolean): Promise<void> {
   await updateDoc(doc(db, 'users', uid), { disabled })
 }
 
-export async function createStudent(
-  name: string,
-  email: string,
-  password: string,
-  classId: string
-): Promise<{ uid: string; email: string }> {
-  let uid: string
-  let actualEmail = email
-  try {
-    uid = await createUserAccount(actualEmail, password)
-  } catch (err: unknown) {
-    // Email taken (possibly by a deleted student or a namesake) — add random suffix
-    if (err instanceof Error && err.message.includes('email-already-in-use')) {
-      const suffix = Math.random().toString(36).slice(2, 6)
-      actualEmail = email.replace('@', `.${suffix}@`)
-      uid = await createUserAccount(actualEmail, password)
-    } else {
-      throw err
-    }
+/** New password for a student. Shown once; admins can see it later. */
+export async function resetStudentPassword(uid: string): Promise<string> {
+  const res = await resetStudentPasswordCallable({ uid })
+  return res.data.password
+}
+
+/**
+ * Stored passwords of the given students (admins only — rules refuse others).
+ * Students created before credentials/{uid} existed still have plainPassword
+ * until the one-time nightly migration moves it.
+ */
+export async function getStudentPasswords(uids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  for (let i = 0; i < uids.length; i += 30) {
+    const chunk = uids.slice(i, i + 30)
+    const snap = await getDocs(query(collection(db, 'credentials'), where(documentId(), 'in', chunk)))
+    snap.docs.forEach((d) => {
+      const p: unknown = d.data().password
+      if (typeof p === 'string') out.set(d.id, p)
+    })
   }
-  await setDoc(doc(db, 'users', uid), {
-    name,
-    email: actualEmail,
-    role: 'student',
-    classId,
-    plainPassword: password,
-    createdAt: serverTimestamp(),
-  })
-  await updateDoc(doc(db, 'classes', classId), {
-    studentIds: arrayUnion(uid),
-  })
-  return { uid, email: actualEmail }
+  return out
 }
 
 export async function createStudentsBulk(
@@ -117,34 +113,39 @@ export async function createStudentsBulk(
     }
   }
 
+  const toCreate: { name: string; email: string; password: string }[] = []
   let emailIndex = 0
   for (let i = 0; i < names.length; i++) {
     // При вставке из Excel между фамилией и именем приходит таб — приводим к одному пробелу
     const fullName = names[i].replace(/\s+/g, ' ').trim()
     if (!fullName) continue
 
-    // Check if student with this name already exists in the class
+    // Already in the class, or repeated in this input
     if (existingNames.has(fullName.toLowerCase())) {
       skipped.push(fullName)
       continue
     }
-
-    // Also skip duplicates within the same bulk input
-    if (existingNames.has(fullName.toLowerCase())) continue
     existingNames.add(fullName.toLowerCase())
 
     emailIndex++
     const parts = fullName.split(/\s+/)
     const surname = parts[0] || ''
     const firstName = parts.slice(1).join(' ') || surname
-    const email = generateEmailFromName(surname, firstName, emailIndex)
-    const password = generatePassword()
+    toCreate.push({
+      name: fullName,
+      email: generateEmailFromName(surname, firstName, emailIndex),
+      password: generatePassword(),
+    })
+  }
 
+  // The server creates at most 100 per call
+  for (let i = 0; i < toCreate.length; i += 100) {
     try {
-      const result = await createStudent(fullName, email, password, classId)
-      created.push({ name: fullName, email: result.email, password })
+      const res = await createStudentsCallable({ classId, students: toCreate.slice(i, i + 100) })
+      created.push(...res.data.created.map(({ name, email, password }) => ({ name, email, password })))
+      errors.push(...res.data.errors)
     } catch (err) {
-      errors.push(`${fullName}: ${err instanceof Error ? err.message : 'Ошибка'}`)
+      errors.push(...toCreate.slice(i, i + 100).map((s) => `${s.name}: ${err instanceof Error ? err.message : 'қате'}`))
     }
   }
 
@@ -155,35 +156,9 @@ export async function updateUser(uid: string, data: { name?: string; classId?: s
   await updateDoc(doc(db, 'users', uid), data)
 }
 
+/** Students with their results, passwords and class membership (server-side). */
 export async function deleteStudents(uids: string[]): Promise<void> {
-  // Remove students from their classes
-  const classesSnap = await getDocs(collection(db, 'classes'))
-  for (const classDoc of classesSnap.docs) {
-    const classData = classDoc.data() as Omit<Class, 'id'>
-    const overlap = (classData.studentIds || []).filter((id) => uids.includes(id))
-    if (overlap.length > 0) {
-      const batch = writeBatch(db)
-      for (const uid of overlap) {
-        batch.update(classDoc.ref, { studentIds: arrayRemove(uid) })
-      }
-      await batch.commit()
-    }
+  for (let i = 0; i < uids.length; i += 500) {
+    await deleteStudentsCallable({ uids: uids.slice(i, i + 500) })
   }
-
-  // Delete results
-  for (const uid of uids) {
-    const resultsSnap = await getDocs(query(collection(db, 'results'), where('studentId', '==', uid)))
-    if (resultsSnap.size > 0) {
-      const batch = writeBatch(db)
-      resultsSnap.docs.forEach((d) => batch.delete(d.ref))
-      await batch.commit()
-    }
-  }
-
-  // Delete user documents
-  const batch = writeBatch(db)
-  for (const uid of uids) {
-    batch.delete(doc(db, 'users', uid))
-  }
-  await batch.commit()
 }

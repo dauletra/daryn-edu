@@ -1,8 +1,9 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { db, claudeApiKey } from "../firebaseAdmin";
+import { claudeApiKey } from "../firebaseAdmin";
 import { callClaude } from "./claudeClient";
 import { fixLatexEscapes, fixControlChars } from "./latexFix";
 import { checkRateLimit } from "./rateLimiter";
+import { requestData, requireRole, str } from "../validation";
 
 const ALLOWED_COUNTS = [10, 20, 30] as const;
 const ALLOWED_LANGUAGES = ["kz", "ru", "en"] as const;
@@ -129,24 +130,16 @@ export const generateQuestions = onCall(
 
     const uid = request.auth.uid;
 
-    const userDoc = await db.collection("users").doc(uid).get();
-    const role = userDoc.data()?.role;
-    if (role !== "moderator" && role !== "admin") {
-      throw new HttpsError(
-        "permission-denied",
-        "Только модераторы и администраторы могут генерировать вопросы"
-      );
-    }
+    // Blocked moderators (disabled) are refused too
+    await requireRole(request, ["moderator", "admin"]);
 
-    const { topic, level, subject, count, language } =
-      request.data as GenerateRequest;
-
-    if (!topic || typeof topic !== "string" || topic.trim().length === 0) {
-      throw new HttpsError("invalid-argument", "Укажите тему");
-    }
-    if (!subject || typeof subject !== "string") {
-      throw new HttpsError("invalid-argument", "Укажите предмет");
-    }
+    const data = requestData(request) as Partial<GenerateRequest>;
+    const language = typeof data.language === "string" ? data.language : "ru";
+    const count = data.count as number;
+    // Lengths bound the prompt: the topic is free text from the moderator
+    const topic = str(data.topic, "Тақырып", { max: 500 });
+    const subject = str(data.subject, "Пән", { max: 100 });
+    const level = str(data.level, "Деңгей", { max: 100, optional: true });
     if (!ALLOWED_COUNTS.includes(count as typeof ALLOWED_COUNTS[number])) {
       throw new HttpsError(
         "invalid-argument",
@@ -164,7 +157,7 @@ export const generateQuestions = onCall(
 
     const { system, user } = buildQuestionsPrompts({
       topic,
-      level: level ?? "",
+      level,
       subject,
       count,
       langLabel,

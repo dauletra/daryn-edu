@@ -29,56 +29,108 @@ service cloud.firestore {
       return isAuth() && getUserRole() == 'student';
     }
 
+    function isStaff() {
+      return isAdmin() || isModerator();
+    }
+
+    // Signed in AND has a profile. An Auth account without users/{uid} (self sign-up
+    // with the public apiKey) gets nothing. Accounts are created by Cloud Functions.
+    function hasProfile() {
+      return isAuth() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Admin closed the bank (locked: true): moderators can no longer change its tests.
+    // `test` is a test document's data; a legacy test without a bank counts as open.
+    function bankOpen(test) {
+      return test.get('testBankId', null) == null
+        || get(/databases/$(database)/documents/testBanks/$(test.testBankId)).data.get('locked', false) != true;
+    }
+
     // Users collection
     match /users/{userId} {
       allow read: if isAuth() && (request.auth.uid == userId || isAdmin() || isModerator());
-      // Moderators manage students only: no role changes, no access to admin/moderator docs
-      allow create: if isAdmin() || (isModerator() && request.resource.data.role == 'student');
+      // Created and deleted by Cloud Functions only (createStudents, createModerator,
+      // deleteStudents): Auth account, credentials and results go together.
+      allow create, delete: if false;
+      // Moderators: a student's name and class only (no role, email or password fields)
       allow update: if isAdmin() || (isModerator()
         && resource.data.role == 'student'
-        && request.resource.data.role == 'student');
-      allow delete: if isAdmin() || (isModerator() && resource.data.role == 'student');
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'classId']));
+    }
+
+    // Student passwords: admins read; written by Cloud Functions only
+    match /credentials/{userId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Subjects collection
     match /subjects/{subjectId} {
-      allow read: if isAuth();
-      allow create: if isModerator() || isAdmin();
-      allow update, delete: if isAdmin() || isModerator();
+      allow read: if hasProfile();
+      allow create: if isStaff();
+      // Someone else's subject: admin only (other teachers' tests refer to it)
+      allow update, delete: if isAdmin()
+        || (isModerator() && resource.data.get('createdBy', null) == request.auth.uid);
     }
 
     // Classes collection
+    // Shared between teachers: every subject teacher assigns tests to the class
     match /classes/{classId} {
-      allow read: if isAuth();
-      allow create, update: if isAdmin() || isModerator();
+      allow read: if hasProfile();
+      allow create, update: if isStaff();
       allow delete: if isAdmin() || (isModerator() && resource.data.createdBy == request.auth.uid);
     }
 
     // Test Banks collection
     match /testBanks/{bankId} {
-      allow read: if isAuth();
+      allow read: if hasProfile();
       allow create, update, delete: if isAdmin();
+    }
+
+    // Open-link tokens (answers view): staff only. The public page gets the
+    // questions through the getOpenTest function, which checks the token.
+    match /openTests/{token} {
+      function canShare(testId) {
+        return isAdmin() || (isModerator()
+          && get(/databases/$(database)/documents/tests/$(testId)).data.createdBy == request.auth.uid);
+      }
+      allow read: if isStaff();
+      allow create: if canShare(request.resource.data.testId)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.keys().hasOnly(['testId', 'createdBy', 'createdAt']);
+      allow delete: if canShare(resource.data.testId);
     }
 
     // Tests collection
     match /tests/{testId} {
-      allow read: if isAuth() || resource.data.shareToken != null;
-      // inUse is set by startTest (Admin SDK) only — clients can't set or clear it
-      allow create: if (isModerator() || isAdmin())
+      allow read: if hasProfile();
+      // inUse is set by startTest (Admin SDK) only — clients can't set or clear it.
+      // Moderators: own tests in open banks only (incl. moving a test between banks).
+      allow create: if (isAdmin() || (isModerator()
+          && request.resource.data.createdBy == request.auth.uid
+          && bankOpen(request.resource.data)))
         && !('inUse' in request.resource.data);
-      allow update: if (isAdmin() || (isModerator() && resource.data.createdBy == request.auth.uid))
+      allow update: if (isAdmin() || (isModerator()
+          && resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdBy == request.auth.uid
+          && bankOpen(resource.data)
+          && bankOpen(request.resource.data)))
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['inUse']);
-      allow delete: if isAdmin() || (isModerator() && resource.data.createdBy == request.auth.uid);
+      allow delete: if isAdmin() || (isModerator()
+        && resource.data.createdBy == request.auth.uid
+        && bankOpen(resource.data));
 
-      // Questions subcollection — students cannot read (correctIndex is hidden)
-      // Students receive questions via startTest Cloud Function (without correctIndex)
-      // Exception: readable without auth when the test has shareToken set (open access)
+      // Questions subcollection — readable by staff only: correctIndex is the key.
+      // Students receive questions via startTest (without correctIndex), the open
+      // link via getOpenTest.
       match /questions/{questionId} {
         function parentTest() {
           return get(/databases/$(database)/documents/tests/$(testId)).data;
         }
         function canEditTest() {
-          return isAdmin() || (isModerator() && parentTest().createdBy == request.auth.uid);
+          return isAdmin() || (isModerator()
+            && parentTest().createdBy == request.auth.uid
+            && bankOpen(parentTest()));
         }
         // Students have started this test: graded attempts and running ones depend
         // on the options order and correctIndex. Those change only via amendQuestion
@@ -87,8 +139,7 @@ service cloud.firestore {
           return parentTest().get('inUse', false) == true;
         }
 
-        allow read: if isModerator() || isAdmin()
-          || parentTest().shareToken != null;
+        allow read: if isStaff();
         allow create: if canEditTest();
         allow update: if canEditTest()
           && (!testInUse()
@@ -106,13 +157,12 @@ service cloud.firestore {
     // (no score/status tampering, no wiping the anti-cheating 'events' log),
     // and only until deadlineAt + 30s grace (= GRACE_PERIOD_MS in functions/src/tests/timing.ts).
     // Results started before deadlineAt existed have no such field: no time check.
+    //
+    // Students don't read results: a completed one holds the graded answers and the
+    // question texts, i.e. the key for classmates taking the test later. They get
+    // status and score from getMyResults, questions to resume from startTest.
     match /results/{resultId} {
-      allow read: if isAuth() && (
-        resource == null
-        || resource.data.studentId == request.auth.uid
-        || isModerator()
-        || isAdmin()
-      );
+      allow read: if isStaff();
       allow create: if false;
       allow update: if isStudent()
         && resource.data.studentId == request.auth.uid
@@ -120,7 +170,10 @@ service cloud.firestore {
         && (resource.data.get('deadlineAt', null) == null
           || request.time < resource.data.deadlineAt + duration.value(30, 's'))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers']);
-      allow delete: if isModerator() || isAdmin();
+      // Resetting an attempt: admin, or the author of the test. Deleting a student
+      // with all results goes through the deleteStudents function.
+      allow delete: if isAdmin() || (isModerator()
+        && get(/databases/$(database)/documents/tests/$(resource.data.testId)).data.createdBy == request.auth.uid);
     }
 
     // Absences collection

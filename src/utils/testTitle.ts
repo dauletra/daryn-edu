@@ -7,6 +7,11 @@ export function generateTestTitle(data: {
   return `${data.subject} - ${data.classLevel} сын. - Нұсқа ${data.variantNumber}`
 }
 
+/** Title shown to students: without the variant number (they shouldn't compare variants). */
+export function studentTestTitle(title: string): string {
+  return title.replace(/ - (Нұсқа|Вариант) \d+$/, '')
+}
+
 export function formatTestTitle(test: {
   subject: string
   language: string

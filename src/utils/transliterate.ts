@@ -25,9 +25,7 @@ export function generateEmailFromName(surname: string, name: string, index?: num
 
 export function generatePassword(length = 8): string {
   const chars = 'abcdefghijkmnpqrstuvwxyz23456789'
-  let password = ''
-  for (let i = 0; i < length; i++) {
-    password += chars[Math.floor(Math.random() * chars.length)]
-  }
-  return password
+  // 256 % 32 === 0: no modulo bias
+  const bytes = crypto.getRandomValues(new Uint8Array(length))
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('')
 }

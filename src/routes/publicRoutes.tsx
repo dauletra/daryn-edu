@@ -17,7 +17,7 @@ export const publicRoutes: RouteObject[] = [
     element: <Suspense fallback={fallback}><LoginPage /></Suspense>,
   },
   {
-    path: '/open-test/:id',
+    path: '/open-test/:token',
     element: <Suspense fallback={fallback}><OpenTestPage /></Suspense>,
   },
   {

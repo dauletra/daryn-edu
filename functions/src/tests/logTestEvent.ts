@@ -1,4 +1,5 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { docId, requestData } from "../validation";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { db } from "../firebaseAdmin";
 import { GRACE_PERIOD_MS, getDeadlineMs } from "./timing";
@@ -36,14 +37,9 @@ export const logTestEvent = onCall(
     }
 
     const uid = request.auth.uid;
-    const { resultId, events } = request.data as {
-      resultId: string;
-      events: { type: string; at: number }[];
-    };
-
-    if (!resultId || typeof resultId !== "string") {
-      throw new HttpsError("invalid-argument", "resultId обязателен");
-    }
+    const data = requestData(request);
+    const resultId = docId(data.resultId, "resultId");
+    const events = data.events as { type?: unknown; at?: unknown }[] | undefined;
 
     if (!Array.isArray(events) || events.length === 0) {
       return { logged: 0 };

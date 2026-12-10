@@ -27,6 +27,8 @@ export function TestResultsPage() {
   const { user } = useAuth()
   const { showSuccess, showError } = useToast()
   const { data: test, loading: loadingTest } = useFirestoreQuery(() => getTest(testId!), [testId])
+  // Rules: an attempt is reset by the test's author or an admin
+  const canReset = user?.role === 'admin' || (!!test && test.createdBy === user?.uid)
   const { data: results, loading: loadingResults, refetch: refetchResults } = useFirestoreQuery(
     () => getResultsByTest(testId!),
     [testId]
@@ -252,12 +254,14 @@ export function TestResultsPage() {
                         {violations}
                       </span>
                       <div className="flex flex-wrap gap-x-3 gap-y-1" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          onClick={openReset}
-                          className="py-1 pointer-coarse:py-2 text-xs text-orange-600 hover:text-orange-800 cursor-pointer"
-                        >
-                          Қайта орнату
-                        </button>
+                        {canReset && (
+                          <button
+                            onClick={openReset}
+                            className="py-1 pointer-coarse:py-2 text-xs text-orange-600 hover:text-orange-800 cursor-pointer"
+                          >
+                            Қайта орнату
+                          </button>
+                        )}
                         <button
                           onClick={openAbsence}
                           className="py-1 pointer-coarse:py-2 text-xs text-gray-600 hover:text-gray-800 cursor-pointer"
@@ -281,7 +285,7 @@ export function TestResultsPage() {
                         <ActionMenu
                           title={studentName}
                           items={[
-                            { label: 'Қайта орнату', variant: 'danger', onClick: openReset },
+                            canReset && { label: 'Қайта орнату', variant: 'danger', onClick: openReset },
                             { label: 'Болмаған', onClick: openAbsence },
                           ]}
                         />

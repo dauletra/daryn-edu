@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/Badge'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { formatAcademicYear, isActiveClass } from '@/utils/academicYear'
+import { ResetPasswordModal } from '@/pages/shared/ResetPasswordModal'
 
 export function StudentsPage() {
   const { data: students, loading: loadingStudents, refetch } = useFirestoreQuery(() => getUsers('student'))
@@ -30,6 +31,8 @@ export function StudentsPage() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+
+  const [resetTarget, setResetTarget] = useState<{ uid: string; name: string; email: string; classId?: string } | null>(null)
 
   // Search
   const [search, setSearch] = useState('')
@@ -260,15 +263,13 @@ export function StudentsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-gray-900 break-words">{student.name}</p>
                     <p className="mt-0.5 font-mono text-xs text-gray-500 break-all">{student.email}</p>
-                    <p className="font-mono text-xs text-gray-500">
-                      <span className="font-sans text-gray-400">Құпиясөз: </span>{student.plainPassword ?? '—'}
-                    </p>
                   </div>
                   <div className="-my-1 -mr-1">
                     <ActionMenu
                       title={student.name}
                       items={[
                         !student.graduated && { label: 'Өңдеу', onClick: () => openEditModal(student) },
+                        !student.graduated && { label: 'Құпиясөзді жаңарту', onClick: () => setResetTarget(student) },
                         {
                           label: 'Жою',
                           variant: 'danger',
@@ -300,7 +301,6 @@ export function StudentsPage() {
                 </th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Аты-жөні</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Email</th>
-                <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Құпиясөз</th>
                 <th className="text-left px-4 py-3 text-sm font-medium text-gray-500">Сынып</th>
                 <th className="text-right px-4 py-3 text-sm font-medium text-gray-500 w-28"></th>
               </tr>
@@ -310,7 +310,7 @@ export function StudentsPage() {
                 <Fragment key={`group-${group.key || 'none'}`}>
                   {/* Class header row */}
                   <tr>
-                    <td colSpan={6} className="px-4 py-1.5 bg-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide border-t border-gray-200">
+                    <td colSpan={5} className="px-4 py-1.5 bg-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wide border-t border-gray-200">
                       {group.title}
                       <span className="ml-2 font-normal normal-case text-gray-400">{group.students.length} оқ.</span>
                     </td>
@@ -331,7 +331,6 @@ export function StudentsPage() {
                       </td>
                       <td className="px-4 py-3 text-sm text-gray-900">{student.name}</td>
                       <td className="px-4 py-3 text-sm text-gray-500 font-mono text-xs">{student.email}</td>
-                      <td className="px-4 py-3 text-sm text-gray-500 font-mono text-xs">{student.plainPassword ?? '—'}</td>
                       <td className="px-4 py-3 text-sm text-gray-500">
                         {student.graduated ? 'Түлек' : getClassName(student.classId)}
                       </td>
@@ -342,6 +341,14 @@ export function StudentsPage() {
                             className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer"
                           >
                             Өңдеу
+                          </button>
+                        )}
+                        {!student.graduated && (
+                          <button
+                            onClick={() => setResetTarget(student)}
+                            className="text-sm text-blue-600 hover:text-blue-800 cursor-pointer whitespace-nowrap"
+                          >
+                            Құпиясөз
                           </button>
                         )}
                         <button
@@ -393,6 +400,12 @@ export function StudentsPage() {
           </div>
         </form>
       </Modal>
+
+      <ResetPasswordModal
+        student={resetTarget}
+        className={resetTarget ? getClassName(resetTarget.classId) : ''}
+        onClose={() => setResetTarget(null)}
+      />
 
       {/* Confirm Delete Modal */}
       <Modal

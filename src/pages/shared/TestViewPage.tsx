@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTest, getQuestions, openTestAccess, closeTestAccess } from '@/services/db'
+import { getTest, getQuestions, getOpenTestToken, openTestAccess, closeTestAccess } from '@/services/db'
+import { useAuth } from '@/hooks/useAuth'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
@@ -17,6 +18,7 @@ interface TestViewPageProps {
 export function TestViewPage({ backTo, backLabel }: TestViewPageProps) {
   const { id: testId } = useParams<{ id: string }>()
   const { showSuccess, showError } = useToast()
+  const { user } = useAuth()
   const [refreshKey, setRefreshKey] = useState(0)
   const [loadingAccess, setLoadingAccess] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -29,17 +31,22 @@ export function TestViewPage({ backTo, backLabel }: TestViewPageProps) {
     () => getQuestions(testId!),
     [testId],
   )
+  const { data: shareToken, loading: loadingToken } = useFirestoreQuery(
+    () => getOpenTestToken(testId!),
+    [testId, refreshKey],
+  )
 
-  if (loadingTest || loadingQuestions) return <LoadingSpinner />
+  if (loadingTest || loadingQuestions || loadingToken) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
 
   const bankCount = questions?.length ?? 0
-  const shareUrl = `${window.location.origin}/open-test/${testId}`
+  const shareUrl = shareToken ? `${window.location.origin}/open-test/${shareToken}` : ''
 
   async function handleOpenAccess() {
+    if (!user) return
     setLoadingAccess(true)
     try {
-      await openTestAccess(testId!)
+      await openTestAccess(testId!, user.uid)
       setRefreshKey((k) => k + 1)
       showSuccess('Қол жеткізу ашылды')
     } catch {
@@ -89,7 +96,7 @@ export function TestViewPage({ backTo, backLabel }: TestViewPageProps) {
       {/* Share access block — only for published tests */}
       {test.published && (
         <div className="mb-4">
-          {!test.shareToken ? (
+          {!shareToken ? (
             <Button
               variant="primary"
               isLoading={loadingAccess}

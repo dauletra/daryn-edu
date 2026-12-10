@@ -49,6 +49,24 @@ export async function submitTestFn(
   return result.data
 }
 
+// ---- Student's own attempts (status + score only; results are not readable by students) ----
+
+export interface MyResult {
+  testId: string
+  status: 'in_progress' | 'completed'
+  score?: number
+  correctCount?: number
+  total?: number
+}
+
+const getMyResultsCallable = httpsCallable<{ testIds: string[] }, MyResult[]>(functions, 'getMyResults')
+
+export async function getMyResultsFn(testIds: string[]): Promise<MyResult[]> {
+  if (testIds.length === 0) return []
+  const result = await getMyResultsCallable({ testIds })
+  return result.data
+}
+
 // ---- logTestEvent (anti-cheating audit log) ----
 
 interface LogTestEventResponse {
@@ -156,6 +174,26 @@ const amendQuestionCallable = httpsCallable<AmendQuestionParams, AmendQuestionRe
 
 export async function amendQuestionFn(params: AmendQuestionParams): Promise<AmendQuestionResponse> {
   const result = await amendQuestionCallable(params)
+  return result.data
+}
+
+// ---- Open test by link token (no auth) ----
+
+export interface OpenTestResponse {
+  test: {
+    title: string
+    subject: string
+    classLevel: number | null
+    timeLimit: number | null
+    questionCount: number | null
+  }
+  questions: { id: string; text: string; options: string[]; correctIndex: number }[]
+}
+
+const getOpenTestCallable = httpsCallable<{ token: string }, OpenTestResponse>(functions, 'getOpenTest')
+
+export async function getOpenTestFn(token: string): Promise<OpenTestResponse> {
+  const result = await getOpenTestCallable({ token })
   return result.data
 }
 

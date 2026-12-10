@@ -50,6 +50,16 @@ beforeEach(async () => {
 
     await setDoc(doc(db, 'classes/c1'), { name: '7A', studentIds: ['st1', 'st2'], assignedTests: ['t1'] })
 
+    await setDoc(doc(db, 'testBanks/b1'), { name: 'Bank 1' })
+    await setDoc(doc(db, 'testBanks/bLocked'), { name: 'Closed bank', locked: true })
+    await setDoc(doc(db, 'tests/tLocked'), { createdBy: 'mod1', testBankId: 'bLocked', published: false })
+    await setDoc(doc(db, 'tests/tLocked/questions/q1'), { text: '5+5', options: ['10'], correctIndex: 0 })
+
+    await setDoc(doc(db, 'credentials/st1'), { password: 'secret12' })
+    await setDoc(doc(db, 'openTests/tok123'), { testId: 't1', createdBy: 'mod1' })
+    await setDoc(doc(db, 'subjects/sMine'), { name: 'Алгебра', createdBy: 'mod1' })
+    await setDoc(doc(db, 'subjects/sLegacy'), { name: 'Физика' })
+
     await setDoc(doc(db, 'tests/t1'), { createdBy: 'mod1', testBankId: 'b1', published: true })
     await setDoc(doc(db, 'tests/t1/questions/q1'), { text: '1+1', options: ['1', '2'], correctIndex: 1 })
     await setDoc(doc(db, 'tests/tOff'), { createdBy: 'modOff', testBankId: 'b1', published: false })
@@ -102,12 +112,34 @@ describe('users', () => {
     await assertFails(setDoc(doc(as('mod1'), 'users/x'), { role: 'moderator', name: 'X' }))
   })
 
-  test('moderator manages students', async () => {
+  test('moderator renames and moves students; accounts are created and deleted by functions', async () => {
     const db = as('mod1')
-    await assertSucceeds(setDoc(doc(db, 'users/new'), { role: 'student', name: 'New', classId: 'c1' }))
     await assertSucceeds(updateDoc(doc(db, 'users/st1'), { name: 'Renamed' }))
     await assertSucceeds(updateDoc(doc(db, 'users/st1'), { classId: '' }))
-    await assertSucceeds(deleteDoc(doc(db, 'users/st2')))
+    await assertFails(setDoc(doc(db, 'users/new'), { role: 'student', name: 'New', classId: 'c1' }))
+    await assertFails(deleteDoc(doc(db, 'users/st2')))
+  })
+
+  test('moderator cannot change a student email or store a password', async () => {
+    const db = as('mod1')
+    await assertFails(updateDoc(doc(db, 'users/st1'), { email: 'x@edu.test' }))
+    await assertFails(updateDoc(doc(db, 'users/st1'), { plainPassword: '123456' }))
+  })
+
+  test('an account without a profile (self sign-up) reads nothing', async () => {
+    const db = as('ghost')
+    await assertFails(getDoc(doc(db, 'classes/c1')))
+    await assertFails(getDoc(doc(db, 'tests/t1')))
+    await assertFails(getDoc(doc(db, 'testBanks/b1')))
+    await assertFails(getDoc(doc(db, 'subjects/sMine')))
+    await assertFails(setDoc(doc(db, 'users/ghost'), { role: 'admin', name: 'G' }))
+  })
+
+  test('passwords: admin reads, nobody else; nobody writes from the client', async () => {
+    await assertSucceeds(getDoc(doc(as('admin'), 'credentials/st1')))
+    await assertFails(getDoc(doc(as('mod1'), 'credentials/st1')))
+    await assertFails(getDoc(doc(as('st1'), 'credentials/st1')))
+    await assertFails(setDoc(doc(as('admin'), 'credentials/st2'), { password: 'x' }))
   })
 
   test('moderator cannot turn a student into admin', async () => {
@@ -122,9 +154,9 @@ describe('users', () => {
     await assertSucceeds(getDocs(query(collection(as('mod1'), 'users'), where('role', '==', 'student'))))
   })
 
-  test('admin creates and blocks moderators', async () => {
+  test('admin blocks moderators (creates them through a function)', async () => {
     const db = as('admin')
-    await assertSucceeds(setDoc(doc(db, 'users/mod3'), { role: 'moderator', name: 'Mod 3' }))
+    await assertFails(setDoc(doc(db, 'users/mod3'), { role: 'moderator', name: 'Mod 3' }))
     await assertSucceeds(updateDoc(doc(db, 'users/mod1'), { disabled: true }))
     await assertSucceeds(updateDoc(doc(db, 'users/modOff'), { disabled: false }))
   })
@@ -200,10 +232,76 @@ describe('results', () => {
     }))
   })
 
-  test('student reads own result, moderator reads any', async () => {
-    await assertSucceeds(getDoc(doc(as('st1'), 'results/st1_t1')))
-    await assertFails(getDoc(doc(as('st1'), 'results/st2_t1')))
+  test('students read no results (graded answers are the key), staff read any', async () => {
+    await assertFails(getDoc(doc(as('st1'), 'results/st1_t1')))
+    await assertFails(getDoc(doc(as('st2'), 'results/st2_t1')))
+    await assertFails(getDoc(doc(as('st1'), 'results/st1_nothing')))
     await assertSucceeds(getDoc(doc(as('mod1'), 'results/st2_t1')))
+    await assertSucceeds(getDoc(doc(as('mod2'), 'results/st2_t1')))
+  })
+
+  test('an attempt is reset by the test author or admin only', async () => {
+    await assertFails(deleteDoc(doc(as('mod2'), 'results/st2_t1')))
+    await assertSucceeds(deleteDoc(doc(as('mod1'), 'results/st2_t1')))
+    await assertSucceeds(deleteDoc(doc(as('admin'), 'results/st1_t1')))
+  })
+})
+
+describe('open tests', () => {
+  test('the author opens access to own test only, with clean fields', async () => {
+    const db = as('mod1')
+    await assertSucceeds(setDoc(doc(db, 'openTests/newtok'), { testId: 't1', createdBy: 'mod1' }))
+    await assertFails(setDoc(doc(as('mod2'), 'openTests/t2'), { testId: 't1', createdBy: 'mod2' }))
+    await assertFails(setDoc(doc(db, 'openTests/t3'), { testId: 't1', createdBy: 'mod2' }))
+    await assertFails(setDoc(doc(db, 'openTests/t4'), { testId: 't1', createdBy: 'mod1', extra: 1 }))
+  })
+
+  test('tokens are visible to staff only; the author or admin closes access', async () => {
+    await assertSucceeds(getDoc(doc(as('mod2'), 'openTests/tok123')))
+    await assertFails(getDoc(doc(as('st1'), 'openTests/tok123')))
+    await assertFails(getDoc(doc(anon(), 'openTests/tok123')))
+    await assertFails(getDocs(query(collection(as('st1'), 'openTests'), where('testId', '==', 't1'))))
+    await assertFails(deleteDoc(doc(as('mod2'), 'openTests/tok123')))
+    await assertSucceeds(deleteDoc(doc(as('mod1'), 'openTests/tok123')))
+  })
+
+  test('questions are not readable without auth even if the test was shared the old way', async () => {
+    await assertFails(getDoc(doc(anon(), 'tests/tShared/questions/q1')))
+    await assertFails(getDoc(doc(anon(), 'tests/tShared')))
+    await assertFails(getDoc(doc(as('st1'), 'tests/tShared/questions/q1')))
+  })
+})
+
+describe('locked bank', () => {
+  test('moderator cannot change tests or questions of a closed bank', async () => {
+    const db = as('mod1')
+    await assertFails(updateDoc(doc(db, 'tests/tLocked'), { published: true }))
+    await assertFails(deleteDoc(doc(db, 'tests/tLocked')))
+    await assertFails(addDoc(collection(db, 'tests/tLocked/questions'), { text: 'q', options: ['a'], correctIndex: 0 }))
+    await assertFails(updateDoc(doc(db, 'tests/tLocked/questions/q1'), { text: 'x' }))
+    await assertFails(setDoc(doc(db, 'tests/tNewLocked'), { createdBy: 'mod1', testBankId: 'bLocked' }))
+    await assertFails(updateDoc(doc(db, 'tests/t1'), { testBankId: 'bLocked' }))
+  })
+
+  test('admin still edits a closed bank', async () => {
+    const db = as('admin')
+    await assertSucceeds(updateDoc(doc(db, 'tests/tLocked'), { published: true }))
+    await assertSucceeds(updateDoc(doc(db, 'tests/tLocked/questions/q1'), { text: 'x' }))
+  })
+
+  test('moderator creates tests in an open bank as themselves only', async () => {
+    await assertSucceeds(setDoc(doc(as('mod1'), 'tests/tNew2'), { createdBy: 'mod1', testBankId: 'b1' }))
+    await assertFails(setDoc(doc(as('mod1'), 'tests/tNew3'), { createdBy: 'mod2', testBankId: 'b1' }))
+    await assertFails(updateDoc(doc(as('mod1'), 'tests/t1'), { createdBy: 'mod2' }))
+  })
+})
+
+describe('subjects', () => {
+  test('a moderator deletes own subjects; someone else\'s or legacy — admin only', async () => {
+    await assertFails(deleteDoc(doc(as('mod2'), 'subjects/sMine')))
+    await assertFails(deleteDoc(doc(as('mod1'), 'subjects/sLegacy')))
+    await assertSucceeds(deleteDoc(doc(as('mod1'), 'subjects/sMine')))
+    await assertSucceeds(deleteDoc(doc(as('admin'), 'subjects/sLegacy')))
   })
 })
 
@@ -272,9 +370,9 @@ describe('tests and questions', () => {
     await assertSucceeds(updateDoc(doc(as('mod1'), 'tests/tUsed'), { published: true }))
   })
 
-  test('student cannot read questions, open test is readable without auth', async () => {
+  test('student reads tests but not questions', async () => {
+    await assertSucceeds(getDoc(doc(as('st1'), 'tests/t1')))
     await assertFails(getDoc(doc(as('st1'), 'tests/t1/questions/q1')))
-    await assertSucceeds(getDoc(doc(anon(), 'tests/tShared/questions/q1')))
     await assertFails(getDoc(doc(anon(), 'tests/t1/questions/q1')))
   })
 })

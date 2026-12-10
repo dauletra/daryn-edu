@@ -12,6 +12,8 @@ import {
   writeBatch,
   arrayRemove,
   deleteField,
+  limit,
+  setDoc,
 } from 'firebase/firestore'
 import { db } from '@/services/firebase'
 import type { Test, ClassLevel } from '@/types'
@@ -94,29 +96,47 @@ export async function setTestPublished(
   await updateDoc(doc(db, 'tests', test.id), { published })
 }
 
+// ---- Open access ("answers view" by link) ----
+// The token is kept in openTests/{token} (staff-only in rules), not in the test
+// document: every student can read tests/{id}. The page gets questions through
+// the getOpenTest callable, which checks the token.
+
+/** 24 chars of a 32-letter alphabet ≈ 120 bits: not guessable. */
 function generateShareToken(): string {
   const chars = 'abcdefghijkmnpqrstuvwxyz23456789'
-  let token = ''
-  for (let i = 0; i < 10; i++) {
-    token += chars[Math.floor(Math.random() * chars.length)]
-  }
-  return token
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  return Array.from(bytes, (b) => chars[b % chars.length]).join('')
 }
 
-export async function openTestAccess(testId: string): Promise<string> {
+/** Token of the open link of the test, or null when access is closed. */
+export async function getOpenTestToken(testId: string): Promise<string | null> {
+  const snap = await getDocs(query(collection(db, 'openTests'), where('testId', '==', testId), limit(1)))
+  return snap.empty ? null : snap.docs[0].id
+}
+
+export async function openTestAccess(testId: string, uid: string): Promise<string> {
   const token = generateShareToken()
-  await updateDoc(doc(db, 'tests', testId), { shareToken: token })
+  await setDoc(doc(db, 'openTests', token), { testId, createdBy: uid, createdAt: serverTimestamp() })
   return token
 }
 
 export async function closeTestAccess(testId: string): Promise<void> {
-  await updateDoc(doc(db, 'tests', testId), { shareToken: deleteField() })
+  const snap = await getDocs(query(collection(db, 'openTests'), where('testId', '==', testId)))
+  const batch = writeBatch(db)
+  snap.docs.forEach((d) => batch.delete(d.ref))
+  // Links of the old format kept the token in the test itself
+  batch.update(doc(db, 'tests', testId), { shareToken: deleteField() })
+  await batch.commit()
 }
 
 export async function deleteTest(id: string): Promise<void> {
-  const questionsSnap = await getDocs(collection(db, 'tests', id, 'questions'))
+  const [questionsSnap, openSnap] = await Promise.all([
+    getDocs(collection(db, 'tests', id, 'questions')),
+    getDocs(query(collection(db, 'openTests'), where('testId', '==', id))),
+  ])
   const batch = writeBatch(db)
   questionsSnap.docs.forEach((d) => batch.delete(d.ref))
+  openSnap.docs.forEach((d) => batch.delete(d.ref))
   batch.delete(doc(db, 'tests', id))
   await batch.commit()
 

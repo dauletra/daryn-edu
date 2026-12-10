@@ -21,6 +21,7 @@ import { PeriodicTable } from '@/components/testing/PeriodicTable'
 import { SolubilityTable } from '@/components/testing/SolubilityTable'
 import { ActivitySeries } from '@/components/testing/ActivitySeries'
 import { getScoreVariant } from '@/utils/scoreUtils'
+import { studentTestTitle } from '@/utils/testTitle'
 import { getDeviceType } from '@/hooks/useIsPhone'
 import type { ClientTestEventType, StudentQuestion, Test } from '@/types'
 
@@ -126,8 +127,6 @@ function useOnline(): boolean {
   return online
 }
 
-/** The student shouldn't see the variant number of the test. */
-const VARIANT_SUFFIX = / - (Нұсқа|Вариант) \d+$/
 
 export function TestTakingPage() {
   const { id: testId } = useParams<{ id: string }>()
@@ -595,7 +594,7 @@ export function TestTakingPage() {
     return (
       <div className="max-w-md mx-auto mt-12">
         <div className="bg-white rounded-xl shadow-sm p-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">{test.title.replace(VARIANT_SUFFIX, '')}</h1>
+          <h1 className="text-2xl font-bold text-gray-900 mb-2">{studentTestTitle(test.title)}</h1>
           <p className="text-gray-500 mb-4">{test.subject}</p>
           <div className="flex justify-center gap-6 text-sm text-gray-600 mb-6">
             <div>

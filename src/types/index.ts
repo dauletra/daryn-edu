@@ -35,6 +35,10 @@ export interface StudentUser extends BaseUser {
   /** Empty string when student has been removed from a class. */
   classId?: string
   /** Stored plain so admins/moderators can hand out credentials; never expose to other students. */
+  /**
+   * Legacy: the password in plain text, readable by every moderator. Moved to
+   * admin-only credentials/{uid} by the one-time nightly migration; never written now.
+   */
   plainPassword?: string
   /** Set by the academic-year transition for 11th graders; login is disabled. */
   graduated?: boolean
@@ -99,6 +103,7 @@ export interface Test {
   variantNumber: number
   createdBy: string
   published: boolean
+  /** Legacy open-link token (old /open-test/<testId> links); now kept in openTests/{token}. */
   shareToken?: string
   timeLimit: number
   questionCount: number

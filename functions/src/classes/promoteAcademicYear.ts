@@ -54,7 +54,7 @@ export const promoteAcademicYear = onCall(
     const plans = rawPlans as ClassPlan[];
     const seen = new Set<string>();
     for (const p of plans) {
-      if (!p || typeof p.classId !== "string" || !p.classId || seen.has(p.classId) || !ACTIONS.includes(p.action)) {
+      if (!p || typeof p.classId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(p.classId) || seen.has(p.classId) || !ACTIONS.includes(p.action)) {
         throw new HttpsError("invalid-argument", "Сыныптар тізімі дұрыс емес");
       }
       seen.add(p.classId);
