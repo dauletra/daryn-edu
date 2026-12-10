@@ -14,6 +14,7 @@ import { formatDuration } from '@/utils/timeUtils'
 import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
 import type { TestResult, AppUser } from '@/types'
 import { ParentReportsModal } from './ParentReportsModal'
+import { ResultsTabs } from '@/components/layout/ResultsTabs'
 
 export function AdminResultsPage() {
   const { user } = useAuth()
@@ -149,6 +150,7 @@ export function AdminResultsPage() {
           isAdmin && canExport && { label: 'Ата-аналарға есеп', onClick: () => setParentReportsOpen(true) },
         ]}
       />
+      <ResultsTabs />
 
       {/* Filters — без сворачивания: без выбора сынып страница пустая */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-4 mb-6">

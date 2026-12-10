@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useEscapeKey, useScrollLock } from '@/hooks/useOverlay'
 import { IconButton } from '@/components/ui/IconButton'
-import { CloseIcon, LogoutIcon, MenuIcon } from '@/components/ui/icons'
+import { ChevronRightIcon, CloseIcon, LogoutIcon, MenuIcon } from '@/components/ui/icons'
 
 export interface NavItem {
   to: string
@@ -17,6 +17,11 @@ export interface NavItem {
 export interface NavGroup {
   title?: string
   items: NavItem[]
+  /**
+   * Rarely used pages (settings): folded under the title by default. Opens on click
+   * (remembered) and always while one of its pages is open.
+   */
+  collapsible?: boolean
 }
 
 interface AppShellProps {
@@ -39,6 +44,74 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 const disabledNavClass =
   'flex items-center px-3 py-2 pointer-coarse:py-3 rounded-lg text-sm text-gray-300 cursor-not-allowed select-none'
+
+function isItemActive(item: NavItem, pathname: string) {
+  return [item.to, ...(item.aliases ?? [])].some((to) =>
+    item.end && to === item.to
+      ? pathname === to || pathname === `${to}/`
+      : pathname === to || pathname.startsWith(`${to}/`)
+  )
+}
+
+const navOpenKey = (title: string) => `nav-open:${title}`
+
+function NavGroupSection({ group, navDisabled, onNavigate }: {
+  group: NavGroup
+  navDisabled?: boolean
+  onNavigate?: () => void
+}) {
+  const { pathname } = useLocation()
+  const [manualOpen, setManualOpen] = useState(() => {
+    try { return !!group.title && localStorage.getItem(navOpenKey(group.title)) === '1' } catch { return false }
+  })
+  const hasActive = group.items.some((item) => isItemActive(item, pathname))
+  const open = !group.collapsible || manualOpen || hasActive
+
+  const toggle = () => {
+    const next = !open
+    setManualOpen(next)
+    try { localStorage.setItem(navOpenKey(group.title ?? ''), next ? '1' : '0') } catch { /* storage unavailable */ }
+  }
+
+  return (
+    // Свёрнутая группа (настройки) — внизу меню, под частыми разделами
+    <div className={`flex flex-col gap-0.5 ${group.collapsible ? 'mt-auto' : ''}`}>
+      {group.title && (group.collapsible ? (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex items-center gap-1 px-3 pb-1 pointer-coarse:py-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 hover:text-gray-600 cursor-pointer"
+        >
+          {group.title}
+          <ChevronRightIcon className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
+        </button>
+      ) : (
+        <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+          {group.title}
+        </p>
+      ))}
+      {open && group.items.map((item) =>
+        navDisabled ? (
+          <span key={item.to} className={disabledNavClass} aria-disabled="true">
+            {item.label}
+          </span>
+        ) : (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            // Aliases (other pages of the section) highlight the item too
+            className={({ isActive }) => navLinkClass({ isActive: isActive || isItemActive(item, pathname) })}
+            onClick={onNavigate}
+          >
+            {item.label}
+          </NavLink>
+        ),
+      )}
+    </div>
+  )
+}
 
 /** Название текущего раздела для верхней панели — по самому длинному совпадению пути. */
 function useSectionTitle(nav: NavGroup[]) {
@@ -83,24 +156,7 @@ function Sidebar({ nav, roleLabel, navDisabled, onNavigate, onClose }: SidebarPr
 
       <nav className="flex-1 overflow-y-auto p-3 flex flex-col gap-4">
         {nav.map((group, i) => (
-          <div key={group.title ?? i} className="flex flex-col gap-0.5">
-            {group.title && (
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
-                {group.title}
-              </p>
-            )}
-            {group.items.map((item) =>
-              navDisabled ? (
-                <span key={item.to} className={disabledNavClass} aria-disabled="true">
-                  {item.label}
-                </span>
-              ) : (
-                <NavLink key={item.to} to={item.to} end={item.end} className={navLinkClass} onClick={onNavigate}>
-                  {item.label}
-                </NavLink>
-              ),
-            )}
-          </div>
+          <NavGroupSection key={group.title ?? i} group={group} navDisabled={navDisabled} onNavigate={onNavigate} />
         ))}
       </nav>
 

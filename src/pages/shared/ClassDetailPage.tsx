@@ -427,7 +427,8 @@ export function ClassDetailPage({ backTo, backLabel }: { backTo: string; backLab
                   }
                 })()}
               >
-                Ағымдағыны қолдану
+                {/* «Ағымдағы» значило «банк из шапки» — называем его прямо */}
+                {contextBank.quarter}-тоқсан банкін қолдану
               </Button>
             )}
             <Button

@@ -1,12 +1,24 @@
+import { matchPath, useLocation } from 'react-router-dom'
 import { useBank } from '@/context/BankContext'
 import { useAuth } from '@/hooks/useAuth'
 import { formatBankTitle, isBankOpen } from '@/utils/testTitle'
 
-export function BankHeader() {
+interface BankHeaderProps {
+  /**
+   * Route patterns of the pages whose data depends on the chosen bank. Elsewhere the picker
+   * is hidden: on settings pages it means nothing, and on a bank's or a test's own page a
+   * different bank in the header only confuses.
+   */
+  showOn: string[]
+}
+
+export function BankHeader({ showOn }: BankHeaderProps) {
   const { user } = useAuth()
+  const { pathname } = useLocation()
   const { banks, selectedBankId, selectedBank, setSelectedBankId, switchedTo, dismissSwitchNotice, loading } = useBank()
 
   if (loading) return null
+  if (!showOn.some((path) => matchPath({ path, end: true }, pathname))) return null
 
   if (banks.length === 0) {
     return (

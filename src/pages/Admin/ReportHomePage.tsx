@@ -4,6 +4,8 @@ import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { getTestBanks } from '@/services/db'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Button } from '@/components/ui/Button'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { ResultsTabs } from '@/components/layout/ResultsTabs'
 
 export function ReportHomePage() {
   const navigate = useNavigate()
@@ -29,7 +31,8 @@ export function ReportHomePage() {
 
   return (
     <div className="pb-24">
-      <h1 className="text-2xl font-bold text-gray-900 mb-2">Анықтама</h1>
+      <PageHeader title="Нәтижелер" />
+      <ResultsTabs />
       <p className="text-gray-500 mb-6 text-sm">
         Анықтама жасау үшін тест банкін таңдаңыз. Бірнеше банкті белгілеп,
         салыстырмалы анықтама да жасауға болады.

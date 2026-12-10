@@ -9,6 +9,7 @@ import type { ClassLevel, TestResult } from '@/types'
 import { computeOverallStats, groupByClass, groupBySubject } from './analytics/analyticsUtils'
 import { getScoreColor, getGradeColor } from '@/utils/scoreUtils'
 import { classesOfYear, studentsOfClasses } from '@/utils/academicYear'
+import { ResultsTabs } from '@/components/layout/ResultsTabs'
 
 type Tab = 'classes' | 'subjects'
 
@@ -84,7 +85,8 @@ export function AdminAnalyticsPage() {
 
   return (
     <div>
-      <PageHeader title="Аналитика" />
+      <PageHeader title="Нәтижелер" />
+      <ResultsTabs />
 
       {/* Filters */}
       {selectedBankId && (
