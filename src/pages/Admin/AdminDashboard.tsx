@@ -68,7 +68,7 @@ export function AdminDashboard() {
       to: bankPath,
     },
     offBank > 0 && { text: `${offBank} сыныпта басқа банк белсенді — оқушылар бұл тоқсанның тесттерін көрмейді`, to: bankPath },
-    unassigned > 0 && { text: `${unassigned} пән/параллель: тест барлық сыныпқа тағайындалмаған`, to: bankPath },
+    unassigned > 0 && { text: `${unassigned} пән/параллель: кейбір сыныпқа тест тағайындалмаған`, to: bankPath },
     drafts > 0 && { text: `${drafts} тест әлі жоба күйінде`, to: bankPath },
   ].filter((x): x is { text: string; to: string } => !!x)
 
@@ -233,7 +233,7 @@ function CellBadge({ cell }: { cell: SubjectLevelCell }) {
     case 'unassigned':
       return <span title="Сыныптарға тағайындалмаған"><Badge variant="danger">{ratio}</Badge></span>
     case 'partial':
-      return <span title="Барлық сыныпқа тағайындалмаған"><Badge variant="warning">{ratio}</Badge></span>
+      return <span title="Кейбір сыныпқа тағайындалмаған"><Badge variant="warning">{ratio}</Badge></span>
     case 'ready':
       return <Badge variant="success">✓ {ratio}</Badge>
   }
