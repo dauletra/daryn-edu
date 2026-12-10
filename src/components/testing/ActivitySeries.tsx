@@ -1,6 +1,8 @@
+import { memo } from 'react'
 import { FloatingTool } from './FloatingTool'
 
 interface ActivitySeriesProps {
+  open: boolean
   onClose: () => void
 }
 
@@ -14,40 +16,33 @@ const SERIES = [
   'Fe', 'Cd', 'Co', 'Ni', 'Sn', 'Pb', 'H', 'Cu', 'Hg', 'Ag', 'Pt', 'Au',
 ]
 
-/** Color shifts smoothly from active (red) → neutral (orange) → noble (gray-blue). */
-function getCellColor(index: number, total: number, sym: string): string {
+/** Цвет — по группе из правил ниже (и из легенды): до Mg — с водой, Mg–Pb — средние, после H — малоактивные. */
+function getCellColor(sym: string): string {
+  const i = SERIES.indexOf(sym)
   if (sym === 'H') return 'bg-blue-100 text-blue-900 border-blue-500'
-  const ratio = index / (total - 1)
-  if (ratio < 0.2) return 'bg-red-100 text-red-900'
-  if (ratio < 0.4) return 'bg-orange-100 text-orange-900'
-  if (ratio < 0.6) return 'bg-yellow-100 text-yellow-900'
-  if (ratio < 0.8) return 'bg-lime-100 text-lime-900'
+  if (i < SERIES.indexOf('Mg')) return 'bg-red-100 text-red-900'
+  if (i < SERIES.indexOf('H')) return 'bg-yellow-100 text-yellow-900'
   return 'bg-slate-200 text-slate-700'
 }
 
-export function ActivitySeries({ onClose }: ActivitySeriesProps) {
+export const ActivitySeries = memo(function ActivitySeries({ open, onClose }: ActivitySeriesProps) {
   return (
     <FloatingTool
       title="Металдардың белсенділік қатары"
+      open={open}
       onClose={onClose}
       width={680}
-      defaultPosition={{
-        x: Math.max(20, (window.innerWidth - 680) / 2),
-        y: 120,
-      }}
+      align="center"
+      offsetY={40}
     >
       {/* Series row */}
       <div className="flex flex-wrap items-center gap-1 mb-3">
-        {SERIES.map((sym, i) => {
+        {SERIES.map((sym) => {
           const isH = sym === 'H'
           return (
             <div
               key={sym}
-              className={`flex flex-col items-center justify-center w-11 h-11 rounded-md border-2 font-bold text-sm ${getCellColor(
-                i,
-                SERIES.length,
-                sym,
-              )} ${isH ? 'border-blue-500' : 'border-transparent'}`}
+              className={`flex flex-col items-center justify-center w-11 h-11 rounded-md border-2 font-bold text-sm ${getCellColor(sym)} ${isH ? 'border-blue-500' : 'border-transparent'}`}
               title={isH ? 'Сутегі — белсенділік шегі' : undefined}
             >
               {sym}
@@ -102,9 +97,9 @@ export function ActivitySeries({ onClose }: ActivitySeriesProps) {
         </div>
         <div className="flex items-center gap-1">
           <span className="inline-block w-3 h-3 bg-slate-200 rounded-sm" />
-          <span>Асыл металдар</span>
+          <span>Аз белсенді</span>
         </div>
       </div>
     </FloatingTool>
   )
-}
+})

@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
-import { useTimer } from '@/hooks/useTimer'
 import { useFullscreen } from '@/hooks/useFullscreen'
 import { useTesting } from '@/context/TestingContext'
 import { useToast } from '@/context/ToastContext'
@@ -20,12 +19,17 @@ import { Calculator } from '@/components/testing/Calculator'
 import { PeriodicTable } from '@/components/testing/PeriodicTable'
 import { SolubilityTable } from '@/components/testing/SolubilityTable'
 import { ActivitySeries } from '@/components/testing/ActivitySeries'
+import { TestTimer } from '@/components/testing/TestTimer'
 import { getScoreVariant } from '@/utils/scoreUtils'
 import { studentTestTitle } from '@/utils/testTitle'
 import { getDeviceType } from '@/hooks/useIsPhone'
 import type { ClientTestEventType, StudentQuestion, Test } from '@/types'
 
 type Phase = 'loading' | 'load_error' | 'pre_start' | 'testing' | 'finished'
+
+type ToolKey = 'calc' | 'table' | 'solubility' | 'activity'
+/** Нет ключа — инструмент ещё не открывали; false — закрыт, но смонтирован (состояние сохраняется). */
+type ToolsState = Partial<Record<ToolKey, boolean>>
 
 const SCORE_TEXT_COLORS: Record<ReturnType<typeof getScoreVariant>, string> = {
   success: 'text-green-600',
@@ -157,10 +161,14 @@ export function TestTakingPage() {
   const [showFullscreenWarning, setShowFullscreenWarning] = useState(false)
   const [showTabWarning, setShowTabWarning] = useState(false)
   const [tabSwitchCount, setTabSwitchCount] = useState(0)
-  const [calcOpen, setCalcOpen] = useState(false)
-  const [tableOpen, setTableOpen] = useState(false)
-  const [solubilityOpen, setSolubilityOpen] = useState(false)
-  const [activityOpen, setActivityOpen] = useState(false)
+  const [tools, setTools] = useState<ToolsState>({})
+  const toggleTool = useCallback((key: ToolKey) => setTools((t) => ({ ...t, [key]: !t[key] })), [])
+  // Стабильные onClose — инструменты обёрнуты в memo
+  const closeTool = useMemo(() => {
+    const close = (key: ToolKey) => () => setTools((t) => ({ ...t, [key]: false }))
+    return { calc: close('calc'), table: close('table'), solubility: close('solubility'), activity: close('activity') }
+  }, [])
+  const [timerDeadline, setTimerDeadline] = useState<number | null>(null)
   // < sm: сетка номеров вопросов свёрнута, чтобы вопрос был виден без прокрутки
   const [navOpen, setNavOpen] = useState(false)
 
@@ -456,7 +464,6 @@ export function TestTakingPage() {
     handleSubmit(true)
   }, [handleSubmit])
 
-  const { formatted, start: startTimer, isWarning, timeLeft } = useTimer(handleTimerExpire)
 
   // --- Init: load test via Cloud Function ---
 
@@ -556,7 +563,7 @@ export function TestTakingPage() {
       }
 
       testStartTimeRef.current = Date.now()
-      startTimer(result.remainingSeconds)
+      setTimerDeadline(Date.now() + result.remainingSeconds * 1000)
       setPhase('testing')
     } catch (err) {
       showError(getStartErrorMessage(err))
@@ -648,12 +655,12 @@ export function TestTakingPage() {
     const currentQuestion = questions[currentIndex]
     const answeredCount = questions.length - unansweredCount
 
-    const tools = [
-      { key: 'calc', enabled: test?.allowCalculator, open: calcOpen, toggle: () => setCalcOpen((v) => !v), icon: '🧮', label: 'Калькулятор', title: 'Калькулятор' },
-      { key: 'table', enabled: test?.allowPeriodicTable, open: tableOpen, toggle: () => setTableOpen((v) => !v), icon: '⚛️', label: 'Кесте', title: 'Менделеев кестесі' },
-      { key: 'solubility', enabled: test?.allowSolubilityTable, open: solubilityOpen, toggle: () => setSolubilityOpen((v) => !v), icon: '💧', label: 'Ерігіштік', title: 'Ерігіштік кестесі' },
-      { key: 'activity', enabled: test?.allowActivitySeries, open: activityOpen, toggle: () => setActivityOpen((v) => !v), icon: '⚡', label: 'Белсенділік', title: 'Металдардың белсенділік қатары' },
-    ].filter((t) => t.enabled)
+    const toolButtons = ([
+      { key: 'calc', enabled: test?.allowCalculator, icon: '🧮', label: 'Калькулятор', title: 'Калькулятор' },
+      { key: 'table', enabled: test?.allowPeriodicTable, icon: '⚛️', label: 'Кесте', title: 'Менделеев кестесі' },
+      { key: 'solubility', enabled: test?.allowSolubilityTable, icon: '💧', label: 'Ерігіштік', title: 'Ерігіштік кестесі' },
+      { key: 'activity', enabled: test?.allowActivitySeries, icon: '⚡', label: 'Белсенділік', title: 'Металдардың белсенділік қатары' },
+    ] as const).filter((t) => t.enabled)
 
     return (
       // Во всю ширину области контента (компенсируем отступы AppShell)
@@ -685,7 +692,7 @@ export function TestTakingPage() {
         )}
 
         {/* Header with timer — закреплён, таймер всегда виден */}
-        <div className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-6 py-2 sm:py-3 flex items-center gap-2 sm:gap-3">
+        <div data-tools-header className="sticky top-0 z-20 bg-white border-b border-gray-200 px-3 sm:px-6 py-2 sm:py-3 flex items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => setNavOpen((v) => !v)}
@@ -701,15 +708,15 @@ export function TestTakingPage() {
           </div>
 
           <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
-            {tools.map((tool) => (
+            {toolButtons.map((tool) => (
               <button
                 key={tool.key}
-                onClick={tool.toggle}
-                aria-pressed={tool.open}
+                onClick={() => toggleTool(tool.key)}
+                aria-pressed={!!tools[tool.key]}
                 aria-label={tool.title}
                 title={tool.title}
                 className={`shrink-0 flex items-center justify-center gap-1 min-w-10 h-10 px-2 md:px-2.5 text-sm rounded-lg border cursor-pointer transition-colors ${
-                  tool.open
+                  tools[tool.key]
                     ? 'bg-blue-600 text-white border-blue-600'
                     : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
                 }`}
@@ -722,19 +729,7 @@ export function TestTakingPage() {
 
           <SaveStatus online={online} state={saveState} />
 
-          <div
-            role="timer"
-            aria-label="Қалған уақыт"
-            className={`shrink-0 text-xl sm:text-2xl font-mono font-bold tabular-nums ${
-              isWarning
-                ? timeLeft <= 60
-                  ? 'text-red-600 animate-pulse'
-                  : 'text-orange-500'
-                : 'text-gray-800'
-            }`}
-          >
-            {formatted}
-          </div>
+          <TestTimer deadlineMs={timerDeadline} onExpire={handleTimerExpire} />
         </div>
 
         {!online && (
@@ -889,10 +884,15 @@ export function TestTakingPage() {
         )}
 
         {/* Floating tools — rendered inline (not portal) so they remain inside fullscreen */}
-        {test?.allowCalculator && calcOpen && <Calculator onClose={() => setCalcOpen(false)} />}
-        {test?.allowPeriodicTable && tableOpen && <PeriodicTable onClose={() => setTableOpen(false)} />}
-        {test?.allowSolubilityTable && solubilityOpen && <SolubilityTable onClose={() => setSolubilityOpen(false)} />}
-        {test?.allowActivitySeries && activityOpen && <ActivitySeries onClose={() => setActivityOpen(false)} />}
+        {/* После первого открытия остаются смонтированными: закрытие не сбрасывает вычисление, поиск, позицию */}
+        {test?.allowCalculator && tools.calc !== undefined && <Calculator open={tools.calc} onClose={closeTool.calc} />}
+        {test?.allowPeriodicTable && tools.table !== undefined && <PeriodicTable open={tools.table} onClose={closeTool.table} />}
+        {test?.allowSolubilityTable && tools.solubility !== undefined && (
+          <SolubilityTable open={tools.solubility} onClose={closeTool.solubility} />
+        )}
+        {test?.allowActivitySeries && tools.activity !== undefined && (
+          <ActivitySeries open={tools.activity} onClose={closeTool.activity} />
+        )}
 
         {/* Fullscreen exit warning overlay */}
         {showFullscreenWarning && (

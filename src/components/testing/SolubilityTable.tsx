@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { FloatingTool } from './FloatingTool'
 import {
   CATIONS,
@@ -9,19 +10,19 @@ import {
 } from '@/data/solubility'
 
 interface SolubilityTableProps {
+  open: boolean
   onClose: () => void
 }
 
-export function SolubilityTable({ onClose }: SolubilityTableProps) {
+export const SolubilityTable = memo(function SolubilityTable({ open, onClose }: SolubilityTableProps) {
   return (
     <FloatingTool
       title="Ерігіштік кестесі"
+      open={open}
       onClose={onClose}
       width={720}
-      defaultPosition={{
-        x: Math.max(20, (window.innerWidth - 720) / 2),
-        y: 80,
-      }}
+      align="center"
+      offsetY={20}
     >
       <div className="overflow-auto max-h-[60vh]">
         <table className="border-collapse text-xs">
@@ -81,4 +82,4 @@ export function SolubilityTable({ onClose }: SolubilityTableProps) {
       </div>
     </FloatingTool>
   )
-}
+})

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { FloatingTool } from './FloatingTool'
 import {
   ELEMENTS,
@@ -13,10 +13,11 @@ import {
 } from '@/data/periodicTable'
 
 interface PeriodicTableProps {
+  open: boolean
   onClose: () => void
 }
 
-export function PeriodicTable({ onClose }: PeriodicTableProps) {
+export const PeriodicTable = memo(function PeriodicTable({ open, onClose }: PeriodicTableProps) {
   const [selected, setSelected] = useState<PeriodicElement | null>(null)
   const [query, setQuery] = useState('')
 
@@ -42,12 +43,10 @@ export function PeriodicTable({ onClose }: PeriodicTableProps) {
   return (
     <FloatingTool
       title="Менделеев кестесі"
+      open={open}
       onClose={onClose}
       width={760}
-      defaultPosition={{
-        x: Math.max(20, (window.innerWidth - 760) / 2),
-        y: 60,
-      }}
+      align="center"
     >
       <div className="mb-2 flex items-center gap-2">
         <input
@@ -169,4 +168,4 @@ export function PeriodicTable({ onClose }: PeriodicTableProps) {
       </div>
     </FloatingTool>
   )
-}
+})
