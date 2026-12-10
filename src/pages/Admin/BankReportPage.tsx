@@ -18,7 +18,6 @@ import {
   computeParallelReport,
 } from './parallelReport/reportComputations'
 import { ReportTable } from './parallelReport/ReportTable'
-import { exportReportToWord } from './parallelReport/exportWord'
 
 type Scope = 'parallel' | 'bank'
 
@@ -122,6 +121,8 @@ export function BankReportPage() {
   async function handleExportWord() {
     if (!payload || !reportText) return
     try {
+      // docx (~100 kB gzip) грузится только при экспорте, а не при открытии отчёта
+      const { exportReportToWord } = await import('./parallelReport/exportWord')
       await exportReportToWord({ payload, title: reportTitle, reportText })
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Word экспорттау қатесі')

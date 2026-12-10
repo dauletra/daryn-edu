@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useParams } from 'react-router-dom'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getTest, getResultsByTest, getUsers, getQuestionsByIds, resetStudentTestAccess, markStudentAbsence, getAbsencesByTest } from '@/services/db'
+import { getTest, getResultsByTest, getUsersByIds, getQuestionsByIds, resetStudentTestAccess, markStudentAbsence, getAbsencesByTest } from '@/services/db'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/context/ToastContext'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -33,11 +33,22 @@ export function TestResultsPage() {
     () => getResultsByTest(testId!),
     [testId]
   )
-  const { data: students, loading: loadingStudents } = useFirestoreQuery(() => getUsers('student'))
   const { data: absences, refetch: refetchAbsences } = useFirestoreQuery(
     () => getAbsencesByTest(testId!),
     [testId]
   )
+  // Только ученики этого теста (результаты и отсутствия), а не вся школа
+  const studentIdsKey = useMemo(
+    () => [...new Set([...(results ?? []).map((r) => r.studentId), ...(absences ?? []).map((a) => a.studentId)])].sort().join(','),
+    [results, absences]
+  )
+  const { data: students, loading: loadingStudents } = useFirestoreQuery(
+    () => (studentIdsKey ? getUsersByIds(studentIdsKey.split(','), 'student') : Promise.resolve([])),
+    [studentIdsKey]
+  )
+  const studentById = useMemo(() => new Map((students ?? []).map((s) => [s.uid, s])), [students])
+  // Спиннер — только пока грузятся имена, которых ещё нет (после сброса попытки имена уже есть)
+  const namesPending = loadingStudents && studentIdsKey.split(',').some((uid) => uid && !studentById.has(uid))
 
   const [filterYear, setFilterYear] = useState(CURRENT_YEAR)
   const [filterQuarter, setFilterQuarter] = useState('')
@@ -71,7 +82,7 @@ export function TestResultsPage() {
   }, [filteredResults])
 
   const getStudentName = (uid: string) => {
-    return students?.find((s) => s.uid === uid)?.name ?? uid
+    return studentById.get(uid)?.name ?? uid
   }
 
   const handleExpandResult = async (result: TestResult) => {
@@ -105,7 +116,7 @@ export function TestResultsPage() {
       return
     }
     try {
-      const student = students?.find((s) => s.uid === absenceModal.studentId)
+      const student = studentById.get(absenceModal.studentId)
       await markStudentAbsence({
         studentId: absenceModal.studentId,
         classId: student?.classId || '',
@@ -122,7 +133,7 @@ export function TestResultsPage() {
     }
   }
 
-  if (loadingTest || loadingResults || loadingStudents) return <LoadingSpinner />
+  if (loadingTest || loadingResults || namesPending) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
 
   const filterSelectClass =

@@ -16,7 +16,7 @@ npm run build             # TypeScript + Vite build
 npm run lint              # ESLint
 npm test                  # unit-тесты (vitest) + тесты правил Firestore в эмуляторе
 npm run test:unit         # только unit-тесты: tests/unit/*.test.ts (логика src и functions/src)
-npm run test:rules        # только правила: tests/firestore.rules.test.mjs (нужна Java)
+npm run test:rules        # только правила: tests/firestore.rules.test.mjs (нужна Java). Не запускать против `npm run emulators` с функциями: очистка базы в тестах запускает `onUserDeleted`, и он удаляет засеянные аккаунты
 npm run deploy            # build + firebase deploy (хостинг + functions + правила)
 npm run deploy:hosting    # только хостинг
 npm run deploy:functions  # только Cloud Functions
@@ -170,5 +170,6 @@ showError(err instanceof Error ? err.message : 'Қате')
 4. **Не предлагать триггеры (`onWrite`/`onDocumentWritten`) на часто-меняющиеся коллекции** без явной выгоды — каждый триггер = invocation.
 5. **Не трогать Firestore Security Rules без эмулятора.** Синтаксис `request.auth.token.foo != null` для отсутствующих полей ведёт себя непредсказуемо. Предложения по оптимизации правил (например, через custom claims) требуют проверки в `firebase emulators:start` перед деплоем — иначе можно случайно запретить доступ ко всем данным в проде.
 6. **Денормализация — норма** для Firestore. `TestResult` намеренно хранит `classLevel`, `subject`, `testBankId` — чтобы избежать JOIN'ов и лишних reads.
+7. **Читать только нужное.** Ученики класса или теста — `getUsersByIds(ids, 'student')`, тесты по списку — `getTestsByIds`, тесты банка — `getTestsByBank` (оба через `services/db/byIds.ts`, по 30 id за запрос). `getUsers('student')` и `getTests()` — только там, где нужен весь список (страница учеников, все тесты у админа). Числа — агрегатными запросами (`services/db/stats.ts`: `getDashboardCounts`, `getBankTestCounts`), а не загрузкой коллекции. Тяжёлые библиотеки экспорта (`docx`, `exceljs`, `pdfmake`) — только через `await import()` в момент экспорта.
 
 Перед предложением «оптимизаций», экономящих <1000 reads/день, оценить риск против выгоды — обычно не стоит.

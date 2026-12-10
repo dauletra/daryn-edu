@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getClasses, getUsers, getResultsByBankAndClass, getTests, resetStudentTestAccess } from '@/services/db'
+import { getClasses, getUsersByIds, getResultsByBankAndClass, getTestsByBank, resetStudentTestAccess } from '@/services/db'
 import { useAuth } from '@/hooks/useAuth'
 import { useToast } from '@/context/ToastContext'
 import { useBank } from '@/context/BankContext'
@@ -20,8 +20,11 @@ export function AdminResultsPage() {
   const { showSuccess, showError } = useToast()
   const { selectedBankId, selectedBank, loading: loadingBanks } = useBank()
   const { data: classes, loading: loadingClasses } = useFirestoreQuery(() => getClasses())
-  const { data: students, loading: loadingStudents } = useFirestoreQuery(() => getUsers('student'))
-  const { data: tests } = useFirestoreQuery(() => getTests())
+  // Результаты — только выбранного банка, поэтому и авторы нужны только его тестов
+  const { data: tests } = useFirestoreQuery(
+    () => (selectedBankId ? getTestsByBank(selectedBankId) : Promise.resolve([])),
+    [selectedBankId]
+  )
   const [filterClassId, setFilterClassId] = useState('')
   const [filterSubjectId, setFilterSubjectId] = useState('')
   const [confirmReset, setConfirmReset] = useState<{ studentId: string; studentName: string; testId: string } | null>(null)
@@ -91,7 +94,12 @@ export function AdminResultsPage() {
       .sort((a, b) => a.subjectName.localeCompare(b.subjectName))
   }, [classResults, filterClassId])
 
-  // Students of the selected class by its roster (frozen for archived classes)
+  // Students of the selected class by its roster (frozen for archived classes) — только они, не вся школа
+  const rosterKey = (selectedClass?.studentIds ?? []).join(',')
+  const { data: students, loading: loadingStudents } = useFirestoreQuery(
+    () => (rosterKey ? getUsersByIds(rosterKey.split(','), 'student') : Promise.resolve([])),
+    [rosterKey]
+  )
   const classStudents = useMemo(() => {
     if (!students || !selectedClass) return []
     return studentsOfClasses([selectedClass], students)
@@ -106,9 +114,9 @@ export function AdminResultsPage() {
     [classes, selectedBank?.academicYear]
   )
 
-  if (loadingBanks || loadingClasses || loadingStudents) return <LoadingSpinner />
+  if (loadingBanks || loadingClasses) return <LoadingSpinner />
 
-  const canExport = !!filterClassId && !!selectedBank && !loadingResults && activeSubjects.length > 0
+  const canExport = !!filterClassId && !!selectedBank && !loadingResults && !loadingStudents && activeSubjects.length > 0
 
   const handleExport = () => void (async () => {
     if (!selectedBank) return
@@ -184,7 +192,7 @@ export function AdminResultsPage() {
       {/* Content area */}
       {!selectedBankId ? (
         <p className="text-gray-500 text-center py-12">Беттің жоғарғы жағынан тест банкін таңдаңыз</p>
-      ) : loadingResults ? (
+      ) : loadingResults || loadingStudents ? (
         <LoadingSpinner />
       ) : !filterClassId ? (
         <p className="text-gray-500 text-center py-12">Нәтижелерді қарау үшін сыныпты таңдаңыз</p>

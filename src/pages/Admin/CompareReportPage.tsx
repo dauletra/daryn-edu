@@ -19,7 +19,6 @@ import {
   CompareParallelsTable,
   CompareSubjectsTable,
 } from './parallelReport/CompareTables'
-import { exportCompareReportToWord } from './parallelReport/exportCompareWord'
 
 const INSTRUCTIONS_STORAGE_KEY = 'educore_compare_report_custom_instructions'
 
@@ -115,6 +114,8 @@ export function CompareReportPage() {
   async function handleExportWord() {
     if (!payload) return
     try {
+      // docx грузится только при экспорте
+      const { exportCompareReportToWord } = await import('./parallelReport/exportCompareWord')
       await exportCompareReportToWord({ payload, title: reportTitle, reportText })
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Word экспорттау қатесі')

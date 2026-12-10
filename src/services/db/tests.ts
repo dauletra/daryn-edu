@@ -19,10 +19,16 @@ import { db } from '@/services/firebase'
 import type { Test, ClassLevel } from '@/types'
 import { generateTestTitle } from '@/utils/testTitle'
 import { getQuestionsCount } from './questions'
+import { getDocsByIds } from './byIds'
 
 export async function getTests(): Promise<Test[]> {
   const snap = await getDocs(query(collection(db, 'tests'), orderBy('createdAt', 'desc')))
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Test)
+}
+
+/** Тесты по списку id (удалённых в ответе нет). */
+export function getTestsByIds(ids: readonly string[]): Promise<Test[]> {
+  return getDocsByIds('tests', ids, (id, data) => ({ id, ...data }) as Test)
 }
 
 export async function getTestsByCreator(creatorId: string): Promise<Test[]> {

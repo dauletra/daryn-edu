@@ -12,6 +12,7 @@ import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '@/services/firebase'
 import type { AppUser, AdminUser, ModeratorUser, StudentUser, Class } from '@/types'
 import { generateEmailFromName, generatePassword } from '@/utils/transliterate'
+import { getDocsByIds } from './byIds'
 
 // Overloads: callers passing a role get the precise narrowed array type.
 export function getUsers(): Promise<AppUser[]>
@@ -24,6 +25,18 @@ export async function getUsers(role?: string): Promise<AppUser[]> {
     : query(collection(db, 'users'))
   const snap = await getDocs(q)
   return snap.docs.map((d) => ({ uid: d.id, ...d.data() }) as AppUser)
+}
+
+/** Пользователи по списку uid — вместо getUsers('student'), когда нужны ученики одного класса или теста. */
+export function getUsersByIds(uids: readonly string[]): Promise<AppUser[]>
+export function getUsersByIds(uids: readonly string[], role: 'student'): Promise<StudentUser[]>
+export async function getUsersByIds(uids: readonly string[], role?: 'student'): Promise<AppUser[]> {
+  const users = await getDocsByIds(
+    'users',
+    uids,
+    (uid, data) => ({ uid, ...data }) as AppUser,
+  )
+  return role ? users.filter((u) => u.role === role) : users
 }
 
 export async function getUser(uid: string): Promise<AppUser | null> {

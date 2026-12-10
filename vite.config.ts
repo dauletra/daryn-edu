@@ -30,4 +30,17 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Библиотеки — в отдельных чанках: деплой кода приложения не сбрасывает их кеш
+        // у пользователей (ассеты кешируются на год, см. firebase.json).
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return
+          if (/node_modules[\\/](firebase|@firebase)[\\/]/.test(id)) return 'firebase'
+          if (/node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/.test(id)) return 'react'
+        },
+      },
+    },
+  },
 })

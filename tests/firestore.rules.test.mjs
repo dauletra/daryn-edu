@@ -11,6 +11,8 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
+  getCountFromServer,
   getDoc,
   getDocs,
   query,
@@ -374,5 +376,37 @@ describe('tests and questions', () => {
     await assertSucceeds(getDoc(doc(as('st1'), 'tests/t1')))
     await assertFails(getDoc(doc(as('st1'), 'tests/t1/questions/q1')))
     await assertFails(getDoc(doc(anon(), 'tests/t1/questions/q1')))
+  })
+})
+
+// Запросы клиента, которые читают только нужное (services/db/byIds.ts, stats.ts):
+// правила должны их пропускать, иначе экраны персонала и ученика сломаются.
+describe('targeted queries', () => {
+  test('staff read users by id; a student cannot list classmates', async () => {
+    const byIds = (db) => getDocs(query(collection(db, 'users'), where(documentId(), 'in', ['st1', 'st2'])))
+    await assertSucceeds(byIds(as('mod1')))
+    await assertSucceeds(byIds(as('admin')))
+    await assertFails(byIds(as('st1')))
+  })
+
+  test('a student reads assigned tests by id', async () => {
+    const snap = await assertSucceeds(
+      getDocs(query(collection(as('st1'), 'tests'), where(documentId(), 'in', ['t1', 'tOff']))),
+    )
+    if (snap.size !== 2) throw new Error(`expected 2 tests, got ${snap.size}`)
+  })
+
+  test('admin counts for the dashboard; a student cannot count users', async () => {
+    const db = as('admin')
+    await assertSucceeds(getCountFromServer(query(collection(db, 'users'), where('role', '==', 'student'))))
+    await assertSucceeds(getCountFromServer(query(collection(db, 'classes'), where('archived', '==', true))))
+    await assertSucceeds(getCountFromServer(query(collection(db, 'tests'), where('testBankId', '==', 'b1'), where('published', '==', true))))
+    await assertFails(getCountFromServer(query(collection(as('st1'), 'users'), where('role', '==', 'student'))))
+  })
+
+  test('staff count questions; a student cannot', async () => {
+    const q = (db) => getCountFromServer(query(collection(db, 'tests/t1/questions'), where('voided', '==', true)))
+    await assertSucceeds(q(as('mod1')))
+    await assertFails(q(as('st1')))
   })
 })
