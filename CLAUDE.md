@@ -14,11 +14,16 @@
 npm run dev               # локальный сервер
 npm run build             # TypeScript + Vite build
 npm run lint              # ESLint
+npm test                  # unit-тесты (vitest) + тесты правил Firestore в эмуляторе
+npm run test:unit         # только unit-тесты: tests/unit/*.test.ts (логика src и functions/src)
+npm run test:rules        # только правила: tests/firestore.rules.test.mjs (нужна Java)
 npm run deploy            # build + firebase deploy (хостинг + functions + правила)
 npm run deploy:hosting    # только хостинг
 npm run deploy:functions  # только Cloud Functions
 npm run deploy:rules      # только правила Firestore + индексы
 ```
+
+CI (`.github/workflows/ci.yml`) на каждый push в main и PR: lint, сборка functions, unit-тесты, `npm run build` (включает `tsc -b` вместе с тестами) и тесты правил. Ничего не деплоит. Новая чистая логика (оценивание, отчёты, проверки ввода) — с unit-тестом; изменение правил — с тестом в `tests/firestore.rules.test.mjs`.
 
 ## Архитектура
 
