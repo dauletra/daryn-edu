@@ -39,7 +39,9 @@ export function variantGroups<T extends VariantTest>(tests: T[]): VariantGroup<T
   }
   for (const g of groups.values()) g.variants.sort((a, b) => (a.variantNumber || 1) - (b.variantNumber || 1))
   return [...groups.values()].sort(
-    (a, b) => a.subject.localeCompare(b.subject, 'kk') || a.classLevel - b.classLevel || a.language.localeCompare(b.language)
+    // ?? '': old documents may lack a field — a missing one must not break the list
+    (a, b) => (a.subject ?? '').localeCompare(b.subject ?? '', 'kk') || a.classLevel - b.classLevel
+      || (a.language ?? '').localeCompare(b.language ?? ''),
   )
 }
 
