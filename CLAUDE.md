@@ -134,6 +134,7 @@ showError(err instanceof Error ? err.message : 'Қате')
 ## Безопасность: аккаунты, пароли, доступ
 
 - **Аккаунты** создаются, удаляются и получают новый пароль только через Cloud Functions (`functions/src/users/accounts.ts`: `createStudents`, `createModerator`, `resetStudentPassword`, `deleteStudents`). Клиент не пишет `users` create/delete (правила запрещают). Auth-аккаунт без `users/{uid}` (самостоятельная регистрация по публичному apiKey) ничего не читает — `hasProfile()` в правилах.
+- **Сессия ученика** живёт до закрытия вкладки/браузера (общие компьютеры): `applySessionPolicy` в `services/auth.ts` — ученик в `browserSessionPersistence`, персонал в `browserLocalPersistence`. Вход идёт в session и переводится в local, когда роль известна; ученик, вошедший раньше в localStorage, переносится при загрузке (`AuthContext`). Новая вкладка ученика требует входа — не открывать ему ссылки в новой вкладке.
 - **Пароли учеников** — в `credentials/{uid}`, читает только админ. Модератор видит пароль один раз: при создании или через «Құпиясөзді жаңарту». Старое поле `users.plainPassword` переносит разовая миграция в ночном `finalizeAbandoned` (`system/migrations.plainPasswordsMoved`).
 - **Результаты** ученик не читает вообще (выполненная попытка = ключ ответов): статус и балл — `getMyResults`, вопросы — `startTest`. Сбросить попытку может только автор теста или админ.
 - **Открытая ссылка**: `/open-test/:token`, токен в `openTests/{token}` (видят только сотрудники), вопросы отдаёт `getOpenTest`. Поле `tests.shareToken` — устаревшее, правилами не используется.

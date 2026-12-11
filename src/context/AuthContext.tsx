@@ -2,7 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import type { ReactNode } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { auth } from '@/services/firebase'
-import { signIn as authSignIn, signOut as authSignOut, getUserProfile } from '@/services/auth'
+import {
+  applySessionPolicy,
+  signIn as authSignIn,
+  signOut as authSignOut,
+  getUserProfile,
+} from '@/services/auth'
 import { useRefreshOnFocus } from '@/hooks/useRefreshOnFocus'
 import type { AppUser } from '@/types'
 
@@ -46,6 +51,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Restored session of a moderator blocked after their last sign-in
         profile = null
         authSignOut().catch(() => {})
+      }
+      if (profile?.role === 'student') {
+        // Ученик, вошедший до появления этой политики, хранится в localStorage:
+        // переносим в sessionStorage, чтобы закрытие браузера его выводило.
+        applySessionPolicy('student').catch(() => {})
       }
       setUser(profile)
       setLoading(false)
