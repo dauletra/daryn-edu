@@ -31,8 +31,8 @@ export function TestsPage() {
     [selectedBankId]
   )
   const { data: classes, refetch: refetchClasses } = useFirestoreQuery(() => getClasses())
-  // Assigning a test to classes: right after publishing, or from the «not assigned» badge
-  const [assignTarget, setAssignTarget] = useState<{ test: Test; justPublished: boolean } | null>(null)
+  // Assigning a test to classes: from the «not assigned» badge or the menu
+  const [assignTarget, setAssignTarget] = useState<Test | null>(null)
   const [distTarget, setDistTarget] = useState<VariantGroup<Test> | null>(null)
   const { data: moderators } = useFirestoreQuery(() => getUsers('moderator'))
 
@@ -77,8 +77,6 @@ export function TestsPage() {
       await setTestPublished(test, publish)
       showSuccess(publish ? 'Тест жарияланды' : 'Тест жарияланымнан алынды')
       refetch()
-      // Students see the test only once it is assigned to classes: offer that right away
-      if (publish && !isTestAssigned(testId)) setAssignTarget({ test: { ...test, published: true }, justPublished: true })
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Қате')
     }
@@ -216,7 +214,7 @@ export function TestsPage() {
                               {test.published && !isTestAssigned(test.id) && (
                                 <button
                                   type="button"
-                                  onClick={() => setAssignTarget({ test, justPublished: false })}
+                                  onClick={() => setAssignTarget(test)}
                                   disabled={!classes || !selectedBank}
                                   className="cursor-pointer rounded-sm py-1 pointer-coarse:py-2 -my-1 pointer-coarse:-my-2"
                                   title="Сыныптарға тағайындау"
@@ -243,7 +241,7 @@ export function TestsPage() {
                                 bankOpen && { label: test.published ? 'Параметрлер' : 'Өңдеу', to: `/moderator/tests/${test.id}/edit` },
                                 (!bankOpen || test.published) && { label: 'Қарау', to: `/moderator/tests/${test.id}/view` },
                                 { label: 'Нәтижелер', to: `/moderator/tests/${test.id}/results` },
-                                test.published && !!classes && !!selectedBank && { label: 'Сыныптарға тағайындау', onClick: () => setAssignTarget({ test, justPublished: false }) },
+                                test.published && !!classes && !!selectedBank && { label: 'Сыныптарға тағайындау', onClick: () => setAssignTarget(test) },
                                 !!variantGroupOf(test) && !!classes && !!selectedBank && { label: 'Нұсқаларды бөлу', onClick: () => setDistTarget(variantGroupOf(test)) },
                                 bankOpen && test.published && { label: 'Жариялаудан алу', onClick: () => setConfirmUnpublish(test) },
                                 bankOpen && !test.published && { label: 'Жариялау', onClick: () => void handlePublish(test.id, true) },
@@ -354,12 +352,11 @@ export function TestsPage() {
 
       {assignTarget && selectedBank && classes && (
         <AssignTestModal
-          key={assignTarget.test.id}
-          test={assignTarget.test}
+          key={assignTarget.id}
+          test={assignTarget}
           bank={selectedBank}
           classes={classes}
           bankTests={tests ?? undefined}
-          justPublished={assignTarget.justPublished}
           onClose={() => setAssignTarget(null)}
           onAssigned={() => {
             setAssignTarget(null)

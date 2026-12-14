@@ -61,9 +61,9 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   // Классы — для панели публикации: сколько классов получили тест и окно назначения
   const { data: classes, refetch: refetchClasses } = useFirestoreQuery(() => getClasses())
 
-  // Publishing from the editor, then assigning to classes right away
+  // Publishing from the editor; assigning to classes is a separate button
   const [publishing, setPublishing] = useState(false)
-  const [assignOpen, setAssignOpen] = useState<'afterPublish' | 'manual' | null>(null)
+  const [assignOpen, setAssignOpen] = useState(false)
 
   const [showAddForm, setShowAddForm] = useState(false)
   const [showAIGenerator, setShowAIGenerator] = useState(false)
@@ -240,8 +240,6 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
       await setTestPublished(test, publish)
       showSuccess(publish ? 'Тест жарияланды' : 'Тест жарияланымнан алынды')
       refetchTest()
-      // Published is only half the job: students see the test once it is assigned to classes
-      if (publish) setAssignOpen('afterPublish')
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Қате')
     } finally {
@@ -250,7 +248,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
   }
 
   // Спиннер — только при первой загрузке этого теста: refetch после правок не прячет страницу
-  // (иначе она мигает, а окно назначения после публикации пересоздаётся)
+  // (иначе она мигает, а открытое окно назначения пересоздаётся)
   const firstLoad = (loadingTest && test?.id !== testId) || (loadingQuestions && !questions)
   if (firstLoad || loadingBanks) return <LoadingSpinner />
   if (!test) return <p className="text-gray-500">Тест табылмады</p>
@@ -522,7 +520,7 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
                 <Button
                   variant={assignedCount > 0 ? 'secondary' : 'primary'}
                   disabled={!classes || !testBank}
-                  onClick={() => setAssignOpen('manual')}
+                  onClick={() => setAssignOpen(true)}
                   className="flex-1 sm:flex-none"
                 >
                   Сыныптарға тағайындау
@@ -548,10 +546,9 @@ export function TestEditPage({ backTo = '/moderator/tests', backLabel = 'Тес�
           test={test}
           bank={testBank}
           classes={classes}
-          justPublished={assignOpen === 'afterPublish'}
-          onClose={() => setAssignOpen(null)}
+          onClose={() => setAssignOpen(false)}
           onAssigned={() => {
-            setAssignOpen(null)
+            setAssignOpen(false)
             refetchClasses()
           }}
         />

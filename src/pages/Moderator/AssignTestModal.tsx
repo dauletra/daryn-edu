@@ -16,8 +16,6 @@ interface AssignTestModalProps {
   classes: Class[]
   /** Tests of the bank, if the page has them already (to find the test's other variants). */
   bankTests?: Test[]
-  /** Opened right after publishing: say so and offer to assign now. */
-  justPublished?: boolean
   onClose: () => void
   onAssigned: () => void
 }
@@ -26,7 +24,7 @@ interface AssignTestModalProps {
  * Assign a test to classes from the test itself: the test's parallel is ticked by default.
  * Mount with `key={test.id}` so the selection starts fresh for every test.
  */
-export function AssignTestModal({ test, bank, classes, bankTests, justPublished, onClose, onAssigned }: AssignTestModalProps) {
+export function AssignTestModal({ test, bank, classes, bankTests, onClose, onAssigned }: AssignTestModalProps) {
   const { data: loadedTests, loading } = useFirestoreQuery(
     () => (bankTests ? Promise.resolve(bankTests) : getTestsByBank(test.testBankId)),
     [bankTests, test.testBankId]
@@ -35,12 +33,12 @@ export function AssignTestModal({ test, bank, classes, bankTests, justPublished,
   return (
     <AssignTestModalBody
       test={test} bank={bank} classes={classes} bankTests={loadedTests}
-      justPublished={justPublished} onClose={onClose} onAssigned={onAssigned}
+      onClose={onClose} onAssigned={onAssigned}
     />
   )
 }
 
-function AssignTestModalBody({ test, bank, classes, bankTests, justPublished, onClose, onAssigned }: AssignTestModalProps & { bankTests: Test[] }) {
+function AssignTestModalBody({ test, bank, classes, bankTests, onClose, onAssigned }: AssignTestModalProps & { bankTests: Test[] }) {
   const { showSuccess, showError } = useToast()
   // Другие варианты этого теста: класс получает только один из них
   const key = variantGroupKey(test)
@@ -91,7 +89,7 @@ function AssignTestModalBody({ test, bank, classes, bankTests, justPublished, on
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving} className="flex-1 sm:flex-none">
-            {justPublished ? 'Кейінірек' : 'Болдырмау'}
+            Болдырмау
           </Button>
           <Button
             onClick={() => void handleAssign()}
@@ -105,11 +103,6 @@ function AssignTestModalBody({ test, bank, classes, bankTests, justPublished, on
       }
     >
       <div className="flex flex-col gap-3">
-        {justPublished && (
-          <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
-            Тест жарияланды. Оқушылар оны сыныпқа тағайындалғаннан кейін ғана көреді.
-          </p>
-        )}
         <p className="text-sm text-gray-600">
           <span className="font-medium text-gray-900">{formatTestTitle(test)}</span>
         </p>
