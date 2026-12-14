@@ -205,6 +205,8 @@ export interface AiSettings {
   /** Masked key (sk-ant-…a1b2); the key itself never reaches the client. */
   keyMask: string
   keySource: 'firestore' | 'secret'
+  /** Max topic length for AI question generation. */
+  topicMaxLength: number
 }
 
 const getAiSettingsCallable = httpsCallable<void, AiSettings>(functions, 'getAiSettings')
@@ -225,5 +227,24 @@ export async function saveAiSettingsFn(params: {
   dryRun?: boolean
 }): Promise<AiSettings> {
   const result = await saveAiSettingsCallable(params)
+  return result.data
+}
+
+// ---- AI limits: read by moderators (generator form), changed by the admin ----
+
+export interface AiLimits {
+  topicMaxLength: number
+}
+
+const getAiLimitsCallable = httpsCallable<void, AiLimits>(functions, 'getAiLimits')
+const saveAiLimitsCallable = httpsCallable<AiLimits, AiLimits>(functions, 'saveAiLimits')
+
+export async function getAiLimitsFn(): Promise<AiLimits> {
+  const result = await getAiLimitsCallable()
+  return result.data
+}
+
+export async function saveAiLimitsFn(limits: AiLimits): Promise<AiLimits> {
+  const result = await saveAiLimitsCallable(limits)
   return result.data
 }

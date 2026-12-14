@@ -1,6 +1,6 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { claudeApiKey } from "../firebaseAdmin";
-import { callClaude } from "./claudeClient";
+import { callClaude, getAiConfig } from "./claudeClient";
 import { fixLatexEscapes, fixControlChars } from "./latexFix";
 import { checkRateLimit } from "./rateLimiter";
 import { requestData, requireRole, str } from "../validation";
@@ -136,8 +136,10 @@ export const generateQuestions = onCall(
     const data = requestData(request) as Partial<GenerateRequest>;
     const language = typeof data.language === "string" ? data.language : "ru";
     const count = data.count as number;
-    // Lengths bound the prompt: the topic is free text from the moderator
-    const topic = str(data.topic, "Тақырып", { max: 500 });
+    // Lengths bound the prompt: the topic is free text from the moderator,
+    // its limit is set by an admin in AI settings
+    const { topicMaxLength } = await getAiConfig();
+    const topic = str(data.topic, "Тақырып", { max: topicMaxLength });
     const subject = str(data.subject, "Пән", { max: 100 });
     const level = str(data.level, "Деңгей", { max: 100, optional: true });
     if (!ALLOWED_COUNTS.includes(count as typeof ALLOWED_COUNTS[number])) {

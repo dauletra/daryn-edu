@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
-import { getAiSettingsFn, saveAiSettingsFn, type AiSettings } from '@/services/db'
+import { getAiSettingsFn, saveAiLimitsFn, saveAiSettingsFn, type AiSettings } from '@/services/db'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -20,6 +20,10 @@ const CUSTOM = '__custom'
 /** Same rule as the server: lowercase letters, digits, dots, dashes. */
 const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,99}$/
 
+/** Same bounds as the server (functions/src/ai/topicLimit.ts). */
+const TOPIC_MAX_LENGTH_MIN = 100
+const TOPIC_MAX_LENGTH_MAX = 10_000
+
 export function AiSettingsPage() {
   const { data, loading, error, refetch } = useFirestoreQuery(() => getAiSettingsFn())
 
@@ -29,8 +33,11 @@ export function AiSettingsPage() {
     <div className="max-w-2xl">
       <PageHeader title="AI баптаулары" />
       {data ? (
-        // Remount the form with fresh state after each save
-        <AiSettingsForm key={`${data.model}|${data.keyMask}`} settings={data} onSaved={refetch} />
+        // Remount the forms with fresh state after each save
+        <div className="flex flex-col gap-6">
+          <AiSettingsForm key={`${data.model}|${data.keyMask}`} settings={data} onSaved={refetch} />
+          <TopicLimitForm key={data.topicMaxLength} current={data.topicMaxLength} onSaved={refetch} />
+        </div>
       ) : (
         <p className="text-red-600">Баптауларды жүктеу мүмкін болмады{error ? `: ${error}` : ''}</p>
       )}
@@ -175,6 +182,66 @@ function AiSettingsForm({ settings, onSaved }: { settings: AiSettings; onSaved: 
           Тексеру
         </Button>
         <Button type="submit" isLoading={pending === 'save'} disabled={pending !== null}>
+          Сақтау
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** Max length of the topic moderators give the AI question generator. */
+function TopicLimitForm({ current, onSaved }: { current: number; onSaved: () => void }) {
+  const { showSuccess, showError } = useToast()
+  const [value, setValue] = useState(String(current))
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const submit = async () => {
+    const n = Number(value)
+    if (!Number.isInteger(n) || n < TOPIC_MAX_LENGTH_MIN || n > TOPIC_MAX_LENGTH_MAX) {
+      setError(`${TOPIC_MAX_LENGTH_MIN}–${TOPIC_MAX_LENGTH_MAX} аралығындағы бүтін сан`)
+      return
+    }
+    setError('')
+    setSaving(true)
+    try {
+      await saveAiLimitsFn({ topicMaxLength: n })
+      showSuccess('Лимит сақталды')
+      onSaved()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Сақтау қатесі')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form
+      className="bg-white rounded-xl shadow-sm p-4 sm:p-6 flex flex-col gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      <h2 className="text-lg font-semibold text-gray-900">Сұрақ генерациясы</h2>
+      <Input
+        id="ai-topic-max-length"
+        label="Тақырып мәтінінің ең үлкен ұзындығы (таңба)"
+        type="number"
+        inputMode="numeric"
+        min={TOPIC_MAX_LENGTH_MIN}
+        max={TOPIC_MAX_LENGTH_MAX}
+        step={1}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        error={error}
+      />
+      <p className="text-xs text-gray-500">
+        Модератор AI арқылы сұрақ жасағанда «Тақырып» өрісіне жаза алатын таңба саны. Ұзын мәтін көбірек токен жұмсайды.
+        Өзгеріс бір минут ішінде күшіне енеді.
+      </p>
+      <div className="flex justify-end [&>button]:flex-1 sm:[&>button]:flex-none">
+        <Button type="submit" isLoading={saving} disabled={saving || value === String(current)}>
           Сақтау
         </Button>
       </div>

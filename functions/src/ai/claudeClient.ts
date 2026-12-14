@@ -1,12 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { HttpsError } from "firebase-functions/v2/https";
 import { db, claudeApiKey } from "../firebaseAdmin";
+import { readTopicMaxLength } from "./topicLimit";
 
 /** Model used until an admin picks one in AI settings. */
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
 
 /**
- * appConfig/ai — { apiKey?, model?, updatedAt, updatedBy }.
+ * appConfig/ai — { apiKey?, model?, topicMaxLength?, updatedAt, updatedBy }.
  * No Firestore rule matches appConfig, so clients can neither read nor write it;
  * only Cloud Functions (admin SDK) access it.
  */
@@ -17,6 +18,8 @@ export interface AiConfig {
   model: string;
   /** Where the key came from: admin settings or the deploy-time CLAUDE_API_KEY secret. */
   keySource: "firestore" | "secret";
+  /** Max topic length for question generation (topicLimit.ts). */
+  topicMaxLength: number;
 }
 
 const CONFIG_CACHE_TTL_MS = 60_000;
@@ -33,6 +36,7 @@ export async function getAiConfig(): Promise<AiConfig> {
     apiKey: storedKey || claudeApiKey.value(),
     model: typeof data?.model === "string" && data.model ? data.model : DEFAULT_MODEL,
     keySource: storedKey ? "firestore" : "secret",
+    topicMaxLength: readTopicMaxLength(data?.topicMaxLength),
   };
   cachedConfig = { config, at: Date.now() };
   return config;

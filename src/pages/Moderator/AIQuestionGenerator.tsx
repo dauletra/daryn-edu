@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback } from 'react'
 import { generateQuestions } from '@/services/claude'
-import { addQuestions } from '@/services/db'
+import { addQuestions, getAiLimitsFn } from '@/services/db'
+import { useFirestoreQuery } from '@/hooks/useFirestoreQuery'
 import { useToast } from '@/context/ToastContext'
 import { Button } from '@/components/ui/Button'
 import { MathText } from '@/components/ui/MathText'
 import type { ClassLevel } from '@/types'
+
+/** Used until the admin's limit loads (or if it fails to): the server's default. */
+const DEFAULT_TOPIC_MAX_LENGTH = 500
 
 interface GeneratedQ {
   text: string
@@ -44,6 +48,13 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
     const saved = localStorage.getItem(`ai-count-${testId}`)
     setQuestionCount(saved === '20' ? 20 : saved === '30' ? 30 : 10)
   }, [testId])
+  // Topic length limit, set by the admin in AI settings; the server checks it too
+  // (the counter appears once it is known, so a slow start doesn't flash the default)
+  const { data: limits, loading: limitsLoading } = useFirestoreQuery(() => getAiLimitsFn())
+  const topicMaxLength = limits?.topicMaxLength ?? DEFAULT_TOPIC_MAX_LENGTH
+  const topicLeft = topicMaxLength - topic.length
+  const topicTooLong = !limitsLoading && topicLeft < 0
+
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState<GeneratedQ[]>([])
   const [editingIdx, setEditingIdx] = useState<number | null>(null)
@@ -52,6 +63,10 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
   const handleGenerate = async () => {
     if (!topic.trim()) {
       showError('Тақырыпты көрсетіңіз')
+      return
+    }
+    if (topicTooLong) {
+      showError(`Тақырып ${topicMaxLength} таңбадан аспауы керек`)
       return
     }
     setGenerating(true)
@@ -133,13 +148,24 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
         <h3 className="font-semibold text-gray-900 mb-4">AI сұрақтар жасау</h3>
         <div className="flex flex-col gap-3">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Тақырып</label>
+            <div className="flex items-baseline justify-between gap-2 mb-1">
+              <label htmlFor="ai-topic" className="text-sm font-medium text-gray-700">Тақырып</label>
+              {!limitsLoading && <span
+                id="ai-topic-counter"
+                className={`text-xs tabular-nums ${topicLeft < 0 ? 'text-red-600 font-medium' : topicLeft <= topicMaxLength * 0.1 ? 'text-amber-600' : 'text-gray-500'}`}
+              >
+                {topicLeft >= 0 ? `Қалды: ${topicLeft} / ${topicMaxLength} таңба` : `Лимиттен ${-topicLeft} таңба артық (ең көбі ${topicMaxLength})`}
+              </span>}
+            </div>
             <textarea
+              id="ai-topic"
+              aria-describedby={limitsLoading ? undefined : 'ai-topic-counter'}
+              aria-invalid={topicTooLong}
               value={topic}
               onChange={(e) => handleTopicChange(e.target.value)}
               placeholder="Законы Ньютона, кинематика равномерного движения..."
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm resize-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              className={`w-full px-3 py-2 border rounded-lg text-sm resize-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${topicTooLong ? 'border-red-500' : 'border-gray-300'}`}
             />
           </div>
           <div>
@@ -161,7 +187,7 @@ export function AIQuestionGenerator({ testId, subject, language, classLevel, onQ
               ))}
             </div>
           </div>
-          <Button onClick={handleGenerate} isLoading={generating} disabled={generating}>
+          <Button onClick={handleGenerate} isLoading={generating} disabled={generating || topicTooLong}>
             Жасау
           </Button>
         </div>

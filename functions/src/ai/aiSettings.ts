@@ -10,6 +10,8 @@ import {
   maskApiKey,
   toHttpsError,
 } from "./claudeClient";
+import { readTopicMaxLength, TOPIC_MAX_LENGTH_MAX, TOPIC_MAX_LENGTH_MIN } from "./topicLimit";
+import { int, requestData, requireRole } from "../validation";
 
 /** Model IDs: lowercase letters, digits, dots, dashes (e.g. claude-sonnet-5-5). */
 const MODEL_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{2,99}$/;
@@ -19,6 +21,7 @@ interface AiSettingsResponse {
   defaultModel: string;
   keyMask: string;
   keySource: "firestore" | "secret";
+  topicMaxLength: number;
 }
 
 async function requireAdmin(uid: string | undefined): Promise<string> {
@@ -38,12 +41,13 @@ export const getAiSettings = onCall(
   async (request): Promise<AiSettingsResponse> => {
     await requireAdmin(request.auth?.uid);
     clearAiConfigCache();
-    const { apiKey, model, keySource } = await getAiConfig();
+    const { apiKey, model, keySource, topicMaxLength } = await getAiConfig();
     return {
       model,
       defaultModel: DEFAULT_MODEL,
       keyMask: apiKey ? maskApiKey(apiKey) : "",
       keySource,
+      topicMaxLength,
     };
   }
 );
@@ -102,6 +106,40 @@ export const saveAiSettings = onCall(
       defaultModel: DEFAULT_MODEL,
       keyMask: maskApiKey(apiKey),
       keySource: newKey ? "firestore" : current.keySource,
+      topicMaxLength: current.topicMaxLength,
     };
+  }
+);
+
+/**
+ * Limits the question generator form shows to moderators (topic length).
+ * Reads appConfig/ai directly: no API key involved, so no secret is bound.
+ */
+export const getAiLimits = onCall(
+  { timeoutSeconds: 10 },
+  async (request): Promise<{ topicMaxLength: number }> => {
+    await requireRole(request, ["moderator", "admin"]);
+    const data = (await aiConfigRef().get()).data();
+    return { topicMaxLength: readTopicMaxLength(data?.topicMaxLength) };
+  }
+);
+
+/** Saves the topic length limit; no API key check, unlike saveAiSettings. */
+export const saveAiLimits = onCall(
+  { timeoutSeconds: 10 },
+  async (request): Promise<{ topicMaxLength: number }> => {
+    const uid = await requireAdmin(request.auth?.uid);
+    const topicMaxLength = int(
+      requestData(request).topicMaxLength,
+      "Тақырып ұзындығы",
+      TOPIC_MAX_LENGTH_MIN,
+      TOPIC_MAX_LENGTH_MAX
+    );
+    await aiConfigRef().set(
+      { topicMaxLength, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid },
+      { merge: true }
+    );
+    clearAiConfigCache();
+    return { topicMaxLength };
   }
 );
